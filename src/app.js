@@ -76,6 +76,12 @@ function keyFor(e) {
   if (/^[0-9]$/.test(e.key)) return e.key;
   return KEYBOARD[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? null;
 }
+// The button that holds the focus only because it was clicked or tapped. (:focus-visible cannot
+// tell: browsers switch it on for such a button as soon as any key is pressed.)
+let clickedButton = null;
+document.addEventListener('pointerdown', (e) => { clickedButton = e.target.closest?.('button') ?? null; }, true);
+document.addEventListener('focusin', (e) => { if (e.target !== clickedButton) clickedButton = null; });
+
 window.addEventListener('keydown', (e) => {
   if (e.repeat && !e.key.startsWith('Arrow')) return;
   const flying = mission.descent?.state.manual && !mission.descent.state.outcome && source === 'mission';
@@ -85,8 +91,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   const name = keyFor(e);
-  // Enter on a focused button belongs to that button, not to the DSKY.
-  if (!name || (e.key === 'Enter' && e.target instanceof HTMLButtonElement) || e.target instanceof HTMLInputElement) return;
+  // Enter belongs to a button that was reached with the keyboard. A button that merely kept the
+  // focus after a mouse click must not swallow it: Enter is the ENTR key.
+  const onButton = e.target instanceof HTMLButtonElement && e.target !== clickedButton;
+  if (!name || (e.key === 'Enter' && onButton) || e.target instanceof HTMLInputElement) return;
   e.preventDefault();
   dsky.flashKey(name);
   pressKey(name, true);
