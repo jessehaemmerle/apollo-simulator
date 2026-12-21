@@ -29,10 +29,12 @@ const KEYS = [
   ['ENTR', 7, 2], ['RSET', 7, 4],
 ];
 
+// Spoken names begin with what is printed on the key, so that speech input finds it.
 const KEY_LABELS = {
-  VERB: 'Verb', NOUN: 'Noun', '+': 'Plus', '-': 'Minus', CLR: 'Clear', PRO: 'Proceed',
-  'KEY REL': 'Key release', ENTR: 'Enter', RSET: 'Reset',
+  '+': 'Plus', '-': 'Minus', CLR: 'CLR, clear', PRO: 'PRO, proceed',
+  'KEY REL': 'KEY REL, key release', ENTR: 'ENTR, enter', RSET: 'RSET, reset',
 };
+const LAMP_LEGENDS = Object.fromEntries(LAMPS.filter(([name]) => name).map(([name, text]) => [name, text.replace('\n', ' ')]));
 
 // Seven-segment shapes in a 30 x 50 cell: a top, b upper right, c lower right,
 // d bottom, e lower left, f upper left, g middle.
@@ -90,7 +92,8 @@ export function createDsky(container, { onKey }) {
   // ---- status lamps ----
   const lampPanel = document.createElement('div');
   lampPanel.className = 'dsky__lamps';
-  lampPanel.setAttribute('aria-hidden', 'true');
+  lampPanel.setAttribute('aria-hidden', 'true');   // the lit lamps are named in the display's description
+  lampPanel.lang = 'en';
   const lampNodes = {};
   for (const [name, text, colour] of LAMPS) {
     const lamp = document.createElement('div');
@@ -127,6 +130,7 @@ export function createDsky(container, { onKey }) {
   // ---- keys ----
   const keyPanel = document.createElement('div');
   keyPanel.className = 'dsky__keys';
+  keyPanel.lang = 'en';
   const keyNodes = {};
   for (const [name, column, row] of KEYS) {
     const key = document.createElement('button');
@@ -150,19 +154,44 @@ export function createDsky(container, { onKey }) {
       key.classList.remove('is-down');
       onKey(name, false);
     };
+    const tap = () => {
+      if (held) return;
+      down();
+      setTimeout(up, 120);
+    };
+    let pointerDid = false, touching = false;
     key.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      pointerDid = true;
+      if (e.pointerType === 'touch') {
+        // A finger may be starting a scroll: the key counts only if the touch ends on it.
+        touching = true;
+        key.classList.add('is-down');
+        return;
+      }
       key.setPointerCapture?.(e.pointerId);
       down();
     });
-    key.addEventListener('pointerup', up);
-    key.addEventListener('pointercancel', up);
-    key.addEventListener('lostpointercapture', up);
-    // Keyboard activation (Enter or Space on the focused button) arrives as a click with no pointer behind it.
-    key.addEventListener('click', (e) => {
-      if (e.detail !== 0) return;
-      down();
-      setTimeout(up, 120);
+    key.addEventListener('pointerup', () => {
+      if (touching) {
+        touching = false;
+        key.classList.remove('is-down');
+        tap();
+      } else up();
+    });
+    const cancel = () => {
+      pointerDid = false;
+      if (touching) {
+        touching = false;
+        key.classList.remove('is-down');
+      } else up();
+    };
+    key.addEventListener('pointercancel', cancel);
+    key.addEventListener('lostpointercapture', cancel);
+    // Whatever activates the button without a pointer (Enter, Space, assistive technology) arrives as a bare click.
+    key.addEventListener('click', () => {
+      if (pointerDid) pointerDid = false;
+      else tap();
     });
     keyNodes[name] = key;
     keyPanel.appendChild(key);
@@ -191,8 +220,10 @@ export function createDsky(container, { onKey }) {
       compActy.classList.toggle('on', s.lamps.compActy);
       for (const [name, node] of Object.entries(lampNodes)) node.classList.toggle('on', Boolean(s.lamps[name]));
       const reg = (t) => (t.trim() ? t.replace(/ /g, '\u2423') : 'dunkel');
+      const lit = Object.keys(LAMP_LEGENDS).filter((name) => s.lamps[name]).map((name) => LAMP_LEGENDS[name]);
       title.textContent = `Programm ${s.prog.trim() || 'dunkel'}, Verb ${s.verb.trim() || 'dunkel'}, Noun ${s.noun.trim() || 'dunkel'}. `
-        + `Register 1 ${reg(s.r1)}, Register 2 ${reg(s.r2)}, Register 3 ${reg(s.r3)}.`;
+        + `Register 1 ${reg(s.r1)}, Register 2 ${reg(s.r2)}, Register 3 ${reg(s.r3)}. `
+        + (lit.length ? `Lampen an: ${lit.join(', ')}.` : 'Keine Warnlampe an.');
     },
 
     /** The command module's DSKY has no ALT and VEL lamps. */

@@ -12,14 +12,14 @@
 <body>
   <header class="bar">
     <h1 class="bar__title">Apollo 11 <span>Missionssimulator</span></h1>
-    <div class="clock" aria-label="Missionszeit">
+    <div class="clock" role="group" aria-label="Missionszeit">
       <span class="clock__caption">Zeit seit dem Start</span>
-      <output class="clock__get" id="get">000:00:00</output>
+      <span class="clock__get" id="get">000:00:00</span>
       <span class="clock__utc" id="utc"></span>
     </div>
     <div class="transport" role="group" aria-label="Zeitsteuerung">
-      <button type="button" class="btn" id="pause" aria-pressed="false">Pause</button>
-      <div class="rates" role="radiogroup" aria-label="Zeitraffer" id="rates"></div>
+      <button type="button" class="btn" id="pause">Pause</button>
+      <div class="rates" role="group" aria-label="Zeitraffer" id="rates"></div>
       <button type="button" class="btn" id="skip">Zum nächsten Ereignis</button>
     </div>
   </header>
@@ -36,7 +36,7 @@
       </div>
       <div class="window__glass">
         <canvas id="scene" role="img" aria-label="Visualisierung der Flugphase"></canvas>
-        <p class="window__hold" id="hold" hidden>Die Uhr hält an. Der nächste Schritt liegt bei dir.</p>
+        <p class="window__hold" id="hold" role="status" hidden>Die Uhr hält an. Der nächste Schritt liegt bei dir.</p>
       </div>
       <dl class="readouts" id="readouts"></dl>
       <div class="flight" id="flight" hidden>
@@ -50,24 +50,27 @@
       </div>
     </section>
 
-    <aside class="console" aria-label="Bordcomputer">
-      <div class="console__head">
-        <div class="switch" role="radiogroup" aria-label="Wer steuert das DSKY?">
-          <button type="button" role="radio" id="src-mission" aria-checked="true">Missionsablauf</button>
-          <button type="button" role="radio" id="src-live" aria-checked="false">Originalsoftware</button>
-        </div>
-        <p class="console__craft" id="craft"></p>
-      </div>
-      <div id="dsky"></div>
-      <div class="plain" id="plain" aria-live="off"></div>
-      <p class="console__keys">Tastatur: Ziffern, <kbd>V</kbd> Verb, <kbd>N</kbd> Noun, <kbd>Enter</kbd> ENTR, <kbd>P</kbd> PRO, <kbd>C</kbd> CLR, <kbd>R</kbd> RSET, <kbd>K</kbd> KEY REL.</p>
-    </aside>
-
     <section class="cards" aria-label="Flugplan">
       <article class="card card--step" id="step" hidden></article>
       <article class="card card--event" id="event" aria-live="polite"></article>
       <article class="card card--lab" id="lab" hidden></article>
     </section>
+
+    <aside class="console" aria-label="Bordcomputer">
+      <div class="console__head">
+        <div class="switch" role="group" aria-label="Wer steuert das DSKY?">
+          <button type="button" id="src-mission" aria-pressed="true">Missionsablauf</button>
+          <button type="button" id="src-live" aria-pressed="false">Originalsoftware</button>
+        </div>
+        <p class="console__craft" id="craft"></p>
+      </div>
+      <div id="dsky"></div>
+      <div class="plain" id="plain" aria-live="off"></div>
+      <div class="console__keys">
+        <label><input type="checkbox" id="shortcuts" checked> Computertastatur bedient das DSKY</label>
+        <p>Ziffern, <kbd>V</kbd> Verb, <kbd>N</kbd> Noun, <kbd>Enter</kbd> ENTR, <kbd>P</kbd> PRO, <kbd>C</kbd> CLR, <kbd>R</kbd> RSET, <kbd>K</kbd> KEY REL.</p>
+      </div>
+    </aside>
   </main>
 
   <footer class="credits">

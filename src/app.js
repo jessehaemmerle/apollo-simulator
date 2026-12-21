@@ -4,6 +4,7 @@
 import { Mission } from './mission/script.js';
 import { PHASES, T, MISSION_END, formatGet, utcAt, lastEventAt, phaseAt } from './mission/timeline.js';
 import { HISTORIC_TOUCHDOWN_X } from './mission/descent.js';
+import { stateAt } from './mission/model.js';
 import { createDsky } from './dsky/dsky-view.js';
 import { keyNames } from './agc/keys.js';
 import { Lab, PROGRAMS, EXERCISES } from './lab.js';
@@ -44,6 +45,7 @@ function pressKey(name, down) {
     lab.key(liveCraft, name, down);
     return;
   }
+  if (!down && name === 'PRO') lab.key(liveCraft, 'PRO', false);   // pressed in live mode, released after switching
   if (!down) return;
   mission.dsky.press(name);
   trackStepKey(name);
@@ -82,19 +84,26 @@ let clickedButton = null;
 document.addEventListener('pointerdown', (e) => { clickedButton = e.target.closest?.('button') ?? null; }, true);
 document.addEventListener('focusin', (e) => { if (e.target !== clickedButton) clickedButton = null; });
 
+let lastArrow = 0;
 window.addEventListener('keydown', (e) => {
   if (e.repeat && !e.key.startsWith('Arrow')) return;
+  // Links, form fields and the like keep their own keys.
+  if (e.target instanceof Element && e.target.closest('a[href], input, select, textarea, [contenteditable]')) return;
   const flying = mission.descent?.state.manual && !mission.descent.state.outcome && source === 'mission';
   if (flying && e.key.startsWith('Arrow')) {
     e.preventDefault();
+    // A held key repeats some thirty times a second; the switch in the cockpit did not.
+    if (e.repeat && e.timeStamp - lastArrow < 140) return;
+    lastArrow = e.timeStamp;
     fly({ ArrowUp: 'rod+', ArrowDown: 'rod-', ArrowLeft: 'pitch-', ArrowRight: 'pitch+' }[e.key]);
     return;
   }
+  if (!$('shortcuts').checked) return;
   const name = keyFor(e);
   // Enter belongs to a button that was reached with the keyboard. A button that merely kept the
   // focus after a mouse click must not swallow it: Enter is the ENTR key.
   const onButton = e.target instanceof HTMLButtonElement && e.target !== clickedButton;
-  if (!name || (e.key === 'Enter' && onButton) || e.target instanceof HTMLInputElement) return;
+  if (!name || (e.key === 'Enter' && onButton)) return;
   e.preventDefault();
   dsky.flashKey(name);
   pressKey(name, true);
@@ -103,6 +112,8 @@ window.addEventListener('keyup', (e) => {
   const name = keyFor(e);
   if (name) pressKey(name, false);
 });
+// A key that is still down when the window loses the keyboard would never be seen coming up.
+window.addEventListener('blur', () => { if (source === 'live') lab.key(liveCraft, 'PRO', false); });
 
 // ---- manual flight ---------------------------------------------------------------
 function fly(action) {
@@ -123,7 +134,6 @@ $('flight').addEventListener('click', (e) => {
 $('rates').append(...RATES.map((rate) => {
   const b = document.createElement('button');
   b.type = 'button';
-  b.setAttribute('role', 'radio');
   b.textContent = `${de(rate)}×`;
   b.setAttribute('aria-label', `${de(rate)}-fache Geschwindigkeit`);
   b.addEventListener('click', () => { mission.rate = rate; syncTransport(); });
@@ -134,9 +144,8 @@ $('pause').addEventListener('click', () => { mission.paused = !mission.paused; s
 $('skip').addEventListener('click', () => mission.skipAhead());
 
 function syncTransport() {
-  for (const b of $('rates').children) b.setAttribute('aria-checked', String(Number(b.dataset.rate) === mission.rate));
+  for (const b of $('rates').children) b.setAttribute('aria-pressed', String(Number(b.dataset.rate) === mission.rate));
   $('pause').textContent = mission.paused ? 'Weiter' : 'Pause';
-  $('pause').setAttribute('aria-pressed', String(mission.paused));
 }
 
 const phaseButtons = PHASES.filter((p) => p.id !== 'recovery').map((p) => {
@@ -170,33 +179,56 @@ function renderTimeline() {
 }
 
 // ---- source switch ---------------------------------------------------------------
-async function setSource(next) {
-  if (next === source) return;
-  clearInterval(typing);
-  typing = null;
+let wantedSource = 'mission';
+let loadError = '';
+async function setSource(next, wantedCraft = phaseAt(mission.t).craft) {
+  wantedSource = next;
+  loadError = '';
+  stopTyping();
   if (next === 'live') {
-    liveCraft = phaseAt(mission.t).craft;
-    await lab.computer(liveCraft);
+    try {
+      await lab.computer(wantedCraft);
+    } catch (error) {
+      console.error(error);
+      loadError = 'Die Flugsoftware konnte nicht geladen werden. Prüfe die Verbindung und versuche es noch einmal.';
+      wantedSource = 'mission';
+    }
+    // Only the latest wish counts if the user clicked on while the program was loading.
+    if (wantedSource !== 'live') next = wantedSource;
+    else liveCraft = wantedCraft;
   }
+  if (source === 'live') lab.key(liveCraft, 'PRO', false);
   source = next;
-  $('src-mission').setAttribute('aria-checked', String(source === 'mission'));
-  $('src-live').setAttribute('aria-checked', String(source === 'live'));
+  $('src-mission').setAttribute('aria-pressed', String(source === 'mission'));
+  $('src-live').setAttribute('aria-pressed', String(source === 'live'));
+  for (const control of [$('pause'), $('skip'), ...$('rates').children]) control.disabled = source === 'live';
   selectedLabel = null;
   lastSlow = 0;
+  plainSignature = stepSignature = '';
   renderLab(true);
+}
+
+function stopTyping() {
+  clearInterval(typing);
+  typing = null;
 }
 $('src-mission').addEventListener('click', () => setSource('mission'));
 $('src-live').addEventListener('click', () => setSource('live'));
 
 // ---- cue cards -------------------------------------------------------------------
 mission.onEvent = showEvent;
-mission.onJump = () => showEvent(lastEventAt(mission.t));
+mission.onJump = () => {
+  stopTyping();
+  stepProgress = { id: null, index: 0 };
+  stepSignature = '';
+  showEvent(lastEventAt(mission.t));
+};
 
 function showEvent(event) {
   if (!event) event = { t: mission.t, title: 'Bereit zum Start', text: 'Kennedy Space Center, 16. Juli 1969. Neil Armstrong, Buzz Aldrin und Michael Collins sitzen an der Spitze der Saturn V.' };
   shownEvent = event;
   const quote = event.quote
-    ? `<blockquote>${escapeHtml(event.quote.line)}<cite>${escapeHtml(event.quote.who)}</cite></blockquote>` : '';
+    ? `<blockquote><span lang="en">${escapeHtml(event.quote.line)}</span><cite>${escapeHtml(event.quote.who)}</cite></blockquote>` : '';
   $('event').innerHTML = `<p class="card__time">${formatGet(event.t)}</p><h3>${escapeHtml(event.title)}</h3>`
     + (event.text ? `<p>${escapeHtml(event.text)}</p>` : '') + quote;
 }
@@ -216,10 +248,15 @@ function renderStep() {
   const d = mission.descent?.state;
   const step = source === 'mission' ? mission.activeStep : null;
   if (stepProgress.id !== step?.id) stepProgress = { id: step?.id ?? null, index: 0 };
-  const signature = `${source}|${step?.id}|${stepProgress.index}|${mission.verdictPending}|${mission.holding}|${d?.manual}|${typing !== null}`;
+  // The crew has another display up: the program's request (a flashing verb 99, say) is hidden behind it.
+  const hidden = Boolean(step && step.expect === 'PRO' && (mission.dsky.crew || mission.dsky.entry));
+  const signature = `${source}|${step?.id}|${stepProgress.index}|${mission.verdictPending}|${mission.holding}|${d?.manual}|${typing !== null}|${hidden}`;
   if (signature === stepSignature) return;
   stepSignature = signature;
   document.querySelectorAll('.key.is-wanted').forEach((k) => k.classList.remove('is-wanted'));
+  // Re-rendering replaces the buttons; whoever was on one of them must not be dropped back to the top of the page.
+  const hadFocus = card.contains(document.activeElement);
+  if (hadFocus) queueMicrotask(() => (card.querySelector('button:not([disabled])') ?? card).focus());
 
   if (source !== 'mission') {
     card.hidden = true;
@@ -247,7 +284,8 @@ function renderStep() {
   const names = keyNames(step.keys);
   const caps = names.map((n, i) => `<span class="${i < stepProgress.index ? 'is-done' : ''}">${escapeHtml(n)}</span>`).join('');
   card.innerHTML = `<h3>${escapeHtml(step.title)}</h3><p>${escapeHtml(step.why)}</p>`
-    + `<div class="keys" aria-label="Tastenfolge: ${escapeHtml(names.join(', '))}">${caps}</div>`
+    + (hidden ? '<p><strong>Die Anzeige gehört gerade dir.</strong> Drücke KEY REL, dann zeigt sie wieder, was das Programm verlangt.</p>' : '')
+    + `<div class="keys" lang="en" role="img" aria-label="${escapeHtml(names.join(', '))}">${caps}</div>`
     + `<div class="card__actions"><button type="button" class="btn" data-do="type"${typing !== null ? ' disabled' : ''}>Die Crew tippen lassen</button></div>`;
   const next = names[stepProgress.index];
   if (next) document.querySelector(`.key[data-key="${next}"]`)?.classList.add('is-wanted');
@@ -258,7 +296,12 @@ $('step').addEventListener('click', (e) => {
   if (!action) return;
   if (action === 'type') {
     const step = mission.activeStep;
-    if (step?.keys) typeKeys(keyNames(step.keys).slice(stepProgress.index).map(shorthandOf).join(''), () => { stepSignature = ''; });
+    if (step?.keys) {
+      const names = keyNames(step.keys);
+      // Carry on from where the user stopped only if the DSKY is really in the middle of that entry.
+      if (!mission.dsky.entry || stepProgress.index >= names.length) stepProgress.index = 0;
+      typeKeys(names.slice(stepProgress.index).map(shorthandOf).join(''), () => { stepSignature = ''; });
+    }
   } else if (action === 'retry') mission.retryLanding();
   else if (action === 'history') mission.continueAsFlown();
   else mission.choose(action);
@@ -279,6 +322,7 @@ function renderLab(rebuild = false) {
   const program = PROGRAMS[liveCraft];
   if (rebuild || !card.dataset.craft || card.dataset.craft !== liveCraft) {
     card.dataset.craft = liveCraft;
+    card.dataset.busy = '';
     const other = liveCraft === 'LM' ? 'CM' : 'LM';
     card.innerHTML = `<h3>${program.title} läuft</h3>`
       + `<p>Das ist die Flugsoftware von ${program.craft}, Wort für Wort aus dem Kernspeicher von 1969. Ein Emulator führt sie hier im Takt des Originals aus: 85 333 Maschinenzyklen pro Sekunde. Was das DSKY jetzt zeigt, kommt aus diesem Programm. Sensoren und Triebwerke sind nicht angeschlossen.</p>`
@@ -294,18 +338,29 @@ function renderLab(rebuild = false) {
   const c = lab.computers[liveCraft];
   if (!c) return;
   $('lab-regs').innerHTML = lab.registers(liveCraft).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
-  $('lab-busy').innerHTML = c.busy.map(([label, share]) => {
-    const name = label >= 0 ? c.labels[label][2] : '(Arbeitsspeicher)';
-    return `<li style="--share:${(share * 100).toFixed(1)}%"><button type="button" data-label="${label}">${escapeHtml(name)}</button><span>${de(share * 100)} %</span></li>`;
-  }).join('');
-  if (selectedLabel === null && c.busy.length) showSource(c.busy[0][0]);
+  // The list changes once a second. Rebuilding it more often would pull buttons out from under a click or the focus.
+  const busyKey = `${liveCraft}|${c.busyVersion}`;
+  if (card.dataset.busy !== busyKey) {
+    const focused = document.activeElement?.closest?.('#lab-busy button')?.dataset.label;
+    card.dataset.busy = busyKey;
+    $('lab-busy').innerHTML = c.busy.map(([label, share]) => {
+      const row = label >= 0
+        ? `<button type="button" data-label="${label}">${escapeHtml(c.labels[label][2])}</button>`
+        : '<em>im löschbaren Speicher</em>';
+      return `<li style="--share:${(share * 100).toFixed(1)}%">${row}<span>${de(share * 100)} %</span></li>`;
+    }).join('');
+    if (focused !== undefined) ($('lab-busy').querySelector(`button[data-label="${focused}"]`) ?? $('lab-busy').querySelector('button'))?.focus();
+  }
+  const firstLabel = c.busy.find(([label]) => label >= 0);
+  if (selectedLabel === null && firstLabel) showSource(firstLabel[0]);
 }
 
 async function showSource(labelIndex) {
   selectedLabel = labelIndex;
   const figure = $('lab-source');
   const excerpt = await lab.sourceAround(liveCraft, labelIndex);
-  if (!excerpt || !figure) return;
+  // A slower answer for an earlier choice must not overwrite a later one.
+  if (!excerpt || !figure || selectedLabel !== labelIndex) return;
   figure.hidden = false;
   figure.querySelector('figcaption').textContent = `${excerpt.label} in ${excerpt.file}, Zeile ${excerpt.line} – aus dem Original-Listing`;
   figure.querySelector('pre').innerHTML = excerpt.lines.map((text, i) => {
@@ -324,12 +379,7 @@ $('lab').addEventListener('click', async (e) => {
   } else if (button.dataset.label !== undefined) showSource(Number(button.dataset.label));
   else if (button.dataset.lab === 'clock') lab.setClock(liveCraft, mission.t);
   else if (button.dataset.lab === 'restart') lab.computers[liveCraft].agc.reset();
-  else if (button.dataset.lab === 'swap') {
-    liveCraft = liveCraft === 'LM' ? 'CM' : 'LM';
-    await lab.computer(liveCraft);
-    selectedLabel = null;
-    renderLab(true);
-  }
+  else if (button.dataset.lab === 'swap') await setSource('live', liveCraft === 'LM' ? 'CM' : 'LM');
 });
 
 // ---- plain-language reading of the display -----------------------------------------
@@ -347,14 +397,15 @@ function renderPlain(snapshot) {
   }
   if (ref) {
     const verb = snapshot.verb.trim(), noun = snapshot.noun.trim();
-    if (verb.length === 2 && ref.verbs[verb]) rows.push(`<div class="plain__row"><b>Verb ${verb}</b><span>${escapeHtml(ref.verbs[verb])}</span></div>`);
+    if (verb.length === 2 && ref.verbs[verb]) rows.push(`<div class="plain__row"><b>Verb ${verb}</b><span lang="en">${escapeHtml(ref.verbs[verb])}</span></div>`);
     const n = noun.length === 2 ? ref.nouns[noun] : null;
     if (n) {
-      if (n.components.length <= 1) rows.push(`<div class="plain__row"><b>Noun ${noun}</b><span>${escapeHtml(n.title)}</span></div>`);
-      else n.components.forEach((c, i) => rows.push(`<div class="plain__row"><b>${i === 0 ? `Noun ${noun} ` : ''}R${i + 1}</b><span>${escapeHtml(c.name)} <em>${escapeHtml(c.scale)}</em></span></div>`));
+      if (n.components.length <= 1) rows.push(`<div class="plain__row"><b>Noun ${noun}</b><span lang="en">${escapeHtml(n.title)}</span></div>`);
+      else n.components.forEach((c, i) => rows.push(`<div class="plain__row"><b>${i === 0 ? `Noun ${noun} ` : ''}R${i + 1}</b><span lang="en">${escapeHtml(c.name)} <em>${escapeHtml(c.scale)}</em></span></div>`));
     }
-    if (rows.length) rows.push(`<p class="plain__source">Wortlaut aus dem Listing von ${PROGRAMS[who].title}.</p>`);
   }
+  const fromListing = rows.filter((r) => r.includes('lang="en"')).length;
+  if (fromListing) rows.push(`<p class="plain__source">Verb und Noun im Wortlaut des Listings von ${PROGRAMS[who].title}.</p>`);
   $('plain').innerHTML = rows.join('');
 }
 
@@ -373,6 +424,17 @@ function readouts() {
       ['Neigung', `${de(d.pitchDeg)}°`],
       ['Treibstoff', `${de(d.fuelPct, 1)} % <small>${d.prog === '63' ? '' : `· ${de(Math.max(0, d.fuelSeconds))} s`}</small>`, d.fuelSeconds < 60],
       d.manual ? ['Bis zum freien Gelände', toGo > 150 ? `${de(toGo - 150)} <small>m</small>` : 'erreicht'] : ['Schub', `${de(d.throttle * 100)} %`],
+    ];
+  }
+  if (s.phase.craft === 'LM' && s.phase.scene === 'lunarOrbit') {
+    // Eagle flies on its own here: every figure is Eagle's.
+    const aroundMoon = (q) => ({ x: q.lmPos.x - q.moonPos.x, y: q.lmPos.y - q.moonPos.y });
+    const a = aroundMoon(stateAt(mission.t - 0.5)), b = aroundMoon(stateAt(mission.t + 0.5));
+    return [
+      ['Eagle über dem Mond', km(s.lmAltitudeKm)],
+      ['Eagles Geschwindigkeit', speed(Math.hypot(b.x - a.x, b.y - a.y))],
+      ['Abstand zu Columbia', km(Math.hypot(s.pos.x - s.lmPos.x, s.pos.y - s.lmPos.y))],
+      ['Bis zur Erde', km(Math.max(0, s.earthDistanceKm - 6378))],
     ];
   }
   const rows = [];
@@ -426,8 +488,10 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
 
+  requestAnimationFrame(frame);   // first, so that an error below cannot stop the clock for good
+
   let snapshot;
-  if (source === 'live') {
+  if (source === 'live' && lab.computers[liveCraft]) {
     lab.run(liveCraft, dt);
     snapshot = lab.computers[liveCraft].dsky.snapshot();
     mission.dsky.tick(mission.dsky.now + dt);
@@ -453,7 +517,9 @@ function frame(now) {
     dsky.setCraft(craft());
     $('craft').textContent = source === 'live'
       ? `${PROGRAMS[liveCraft].title}, die Flugsoftware von ${PROGRAMS[liveCraft].craft}, läuft im emulierten Bordcomputer. Die Missionsuhr steht solange.`
-      : `DSKY von ${PROGRAMS[craft()].craft}. Die Anzeige folgt dem Missionsablauf.`;
+      : loadError || `DSKY von ${PROGRAMS[craft()].craft}. Die Anzeige folgt dem Missionsablauf.`;
+    const flyingNow = Boolean(mission.descent && !mission.descent.state.outcome);
+    if (source === 'mission') $('skip').disabled = flyingNow;   // nothing to skip to while Eagle is coming down
     $('hold').hidden = !(mission.holding && source === 'mission');
     $('flight').hidden = !(mission.descent?.state.manual && !mission.descent.state.outcome && source === 'mission');
     $('flight-hint').textContent = mission.descent?.state.autopilot
@@ -465,7 +531,6 @@ function frame(now) {
     renderLab();
     if (!shownEvent) showEvent(lastEventAt(mission.t));
   }
-  requestAnimationFrame(frame);
 }
 
 // ---- start ----------------------------------------------------------------------------------

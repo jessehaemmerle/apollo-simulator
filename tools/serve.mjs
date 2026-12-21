@@ -14,10 +14,18 @@ const types = {
 };
 
 createServer(async (request, response) => {
-  const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+  let path;
+  try {
+    path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+  } catch {
+    response.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Ungültige Adresse');
+    return;
+  }
   const file = normalize(join(root, path.endsWith('/') ? `${path}index.html` : path));
-  if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) {
-    response.writeHead(403).end('Forbidden');
+  // Nothing outside the project, and nothing hidden inside it (.git and the like).
+  const hidden = path.split(/[\\/]/).some((segment) => segment.startsWith('.'));
+  if (hidden || path.includes('\0') || !file.startsWith(root.endsWith(sep) ? root : root + sep)) {
+    response.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Kein Zugriff');
     return;
   }
   try {

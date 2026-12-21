@@ -17,7 +17,13 @@ const waitForDisplay = (page, pattern, timeout = 15000) => page.waitForFunction(
 
 let browser;
 try {
-  await new Promise((r) => setTimeout(r, 500));
+  // Make sure it is our server that answers, not something else on the port.
+  for (let i = 0; ; i++) {
+    const ok = await fetch(`http://localhost:${port}/src/app.js`).then((r) => r.ok, () => false);
+    if (ok) break;
+    assert.ok(i < 50 && server.exitCode === null, `the server did not start on port ${port}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
   browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
   const errors = [];
@@ -44,7 +50,7 @@ try {
   console.log('ok  scene is drawn');
 
   // 3. The original flight software: cold start alarm, reset, then the running clock.
-  await page.getByRole('radio', { name: 'Originalsoftware' }).click();
+  await page.getByRole('button', { name: 'Originalsoftware' }).click();
   await page.locator('#lab h3').filter({ hasText: 'läuft' }).waitFor();
   await page.waitForFunction(() => document.querySelector('.lamp.on') !== null, null, { timeout: 15000 });
   await page.keyboard.press('r');
@@ -60,11 +66,19 @@ try {
   await page.locator('#lab-source pre mark').waitFor();
   console.log('ok  original flight software runs and its clock counts');
 
+  // 3b. Switching to the other spacecraft's computer keeps the page alive.
+  await page.getByRole('button', { name: /^Zu .* wechseln$/ }).click();
+  await page.locator('#lab h3').filter({ hasText: 'Luminary 099 läuft' }).waitFor();
+  await page.waitForFunction(() => document.querySelector('.lamp.on') !== null, null, { timeout: 15000 });
+  await page.locator('#lab-busy li').first().waitFor();
+  console.log('ok  switched to the other computer');
+
   // 4. The landing: jump to the decision, let Armstrong fly, arrive on the surface.
-  await page.getByRole('radio', { name: 'Missionsablauf' }).click();
-  await page.evaluate(() => window.apollo.mission.jumpTo(102 * 3600 + 33 * 60 + 5 + 612));
+  await page.getByRole('button', { name: 'Missionsablauf' }).click();
+  // Chosen well before the clock stops for the decision, which is the harder case for the autopilot.
+  await page.evaluate(() => window.apollo.mission.jumpTo(102 * 3600 + 33 * 60 + 5 + 545));
   await page.getByRole('button', { name: 'Armstrong fliegen lassen' }).click({ timeout: 15000 });
-  await page.evaluate(() => { const m = window.apollo.mission; for (let i = 0; i < 4000 && !m.descent.state.outcome; i++) m.advance(0.05); });
+  await page.evaluate(() => { const m = window.apollo.mission; for (let i = 0; i < 12000 && !m.descent.state.outcome; i++) m.advance(0.05); });
   await page.locator('#phase-title').filter({ hasText: 'Auf dem Mond' }).waitFor({ timeout: 10000 });
   await page.locator('#event h3').filter({ hasText: 'Gelandet' }).waitFor();
   console.log('ok  landing flown to touchdown');

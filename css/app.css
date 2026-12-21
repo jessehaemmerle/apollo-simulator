@@ -19,10 +19,11 @@
   --panel: #586064;
   --panel-deep: #454c50;
   --panel-edge: #343a3d;
-  --panel-raised: #6a7377;
+  --panel-raised: #626a6e;
+  --panel-hover: #4d5559;
   --instrument: #0b0d0e;
   --engraved: #f2f1ea;
-  --engraved-dim: #c9ccc8;
+  --engraved-dim: #dfe1dd;
   --paper: #eceae1;
   --ink: #171a1b;
   --ink-soft: #454a4c;
@@ -55,7 +56,8 @@ h1, h2, h3, p, dl, dd, ol { margin: 0; padding: 0; }
 ol { list-style: none; }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
-:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+/* Two-tone focus ring: the amber shows on the dark panel, the dark line on faceplate and paper. */
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--amber); }
 
 /* ---- header: title, clock, transport ---- */
 .bar {
@@ -88,13 +90,14 @@ button { font: inherit; color: inherit; }
   font-weight: 500;
   cursor: pointer;
 }
-.btn:hover, .rates button:hover, .switch button:hover { background: #76807f; }
+.btn:hover, .rates button:hover, .switch button:hover { background: var(--panel-hover); }
+.btn:disabled, .rates button:disabled { opacity: 0.45; cursor: default; }
+.btn:disabled:hover, .rates button:disabled:hover { background: var(--panel-raised); }
 .btn:active { border-bottom-width: 1px; transform: translateY(2px); }
-.btn[aria-pressed="true"] { background: var(--amber); color: var(--ink); }
 .rates button { border-radius: 0; margin-left: -1px; font-variant-numeric: tabular-nums; }
 .rates button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
 .rates button:last-child { border-radius: 0 4px 4px 0; }
-.rates button[aria-checked="true"], .switch button[aria-checked="true"] { background: var(--engraved); color: var(--ink); }
+.rates button[aria-pressed="true"], .switch button[aria-pressed="true"] { background: var(--engraved); color: var(--ink); }
 
 /* ---- timeline: the flight plan as a strip ---- */
 .timeline { background: var(--panel-edge); padding: 0 clamp(0.75rem, 2.5vw, 2rem); overflow-x: auto; }
@@ -115,6 +118,8 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .timeline__phases button:hover { color: var(--engraved); background: var(--panel); }
+/* The strip clips what sticks out of it, so its focus ring is drawn inside the button. */
+.timeline__phases button:focus-visible { outline: 3px solid var(--amber); outline-offset: -4px; box-shadow: none; }
 .timeline__phases button[aria-current="step"] { color: var(--engraved); background: var(--panel); font-weight: 600; }
 .timeline__phases .is-past { color: var(--engraved); }
 .timeline__fill { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--amber); }
@@ -185,7 +190,9 @@ button { font: inherit; color: inherit; }
 .switch button:first-child { border-radius: 4px 0 0 4px; }
 .switch button:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
 .console__craft { font-size: var(--step--1); color: var(--engraved-dim); min-height: 2.4em; }
-.console__keys { font-size: var(--step--1); color: var(--engraved-dim); }
+.console__keys { width: 100%; font-size: var(--step--1); color: var(--engraved-dim); display: grid; gap: 0.3rem; }
+.console__keys label { display: flex; align-items: center; gap: 0.5rem; color: var(--engraved); min-height: 1.75rem; }
+.console__keys input { width: 1.1rem; height: 1.1rem; accent-color: var(--amber); }
 kbd {
   font: 500 0.8em var(--font);
   padding: 0.05em 0.4em;
@@ -268,7 +275,9 @@ kbd {
 .key--figure { font-size: 1.35em; font-weight: 500; }
 .key:hover { background: #303436; }
 .key.is-down { border-bottom-width: 1px; transform: translateY(0.2em); background: #1a1c1d; }
-.key.is-wanted { box-shadow: 0 0 0 2px var(--amber); }
+/* The key the cue card asks for next: an amber bar, unlike the focus ring. */
+.key.is-wanted { box-shadow: inset 0 0.32em 0 var(--amber); }
+.key.is-wanted:focus-visible { box-shadow: inset 0 0.32em 0 var(--amber), 0 0 0 3px var(--amber); }
 
 /* ---- cue cards: paper on the panel ---- */
 .card {
@@ -311,6 +320,7 @@ kbd {
 .lab__busy { display: grid; gap: 0.3rem; }
 .lab__busy li { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; position: relative; padding: 0.1rem 0.35rem; font-size: var(--step--1); }
 .lab__busy li::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--share, 0%); background: rgba(23, 26, 27, 0.14); border-radius: 2px; }
+.lab__busy em { position: relative; font-style: normal; color: var(--ink-soft); }
 .lab__busy button { position: relative; background: none; border: 0; padding: 0; text-align: left; font: 500 var(--step--1) var(--font-typed); color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .lab__busy span { position: relative; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .lab__source { margin: 1rem 0 0; }
