@@ -1,0 +1,14 @@
+{
+  "name": "apollo-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Apollo-11-Simulator: AGC-Emulator, DSKY und Missions-Replay im Browser",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "build:ropes": "node tools/build-ropes.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node tests/e2e/smoke.mjs"
+  }
+}
