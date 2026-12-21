@@ -80,3 +80,20 @@ test('entry interface is 122 km up at about 11 km/s and the flight ends in the P
   const end = stateAt(get(195, 18, 35));
   assert.equal(end.altitudeKm, 0);
 });
+
+test('the coasting spacecraft never jumps: neighbouring samples stay close together', () => {
+  for (const [from, to] of [[get(2, 50, 3) + 1, get(75, 49, 49)], [get(135, 26, 14), get(195, 3, 5)]]) {
+    let last = stateAt(from).pos;
+    for (let t = from + 20; t < to; t += 20) {
+      const p = stateAt(t).pos;
+      assert.ok(dist(p, last) < 400, `jump of ${dist(p, last).toFixed(0)} km at ${formatGet(t)}`);
+      last = p;
+    }
+  }
+});
+
+test('the return path meets entry interface at its altitude instead of jumping there', () => {
+  const before = stateAt(get(195, 3, 5));
+  assert.ok(Math.abs(before.altitudeKm - 122) < 15, `altitude one second before entry: ${before.altitudeKm}`);
+  assert.ok(Math.abs(before.speedKms - 11.03) < 0.15, `speed ${before.speedKms}`);
+});

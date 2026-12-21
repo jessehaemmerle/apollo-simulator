@@ -18,6 +18,8 @@ export class MissionDsky {
     this.nounValues = () => null;
     /** ({type:'program',prog} | {type:'proceed'} | {type:'verb',verb,noun}) => true if the mission accepted it. */
     this.onCommand = () => false;
+    /** Told what the crew just did: 'V16N36', 'V35', 'P63', 'PRO', 'RSET' or 'KEYREL'. */
+    this.onInput = () => {};
     this.now = 0;
     this.prog = '  ';
     this.program = null;        // display the running program asks for: {verb, noun, flash}
@@ -77,16 +79,19 @@ export class MissionDsky {
       case 'ENTR': this.enter(); break;
       case 'PRO':
         if (!this.onCommand({ type: 'proceed' })) this.lamps.oprErr = true;
+        this.onInput('PRO');
         break;
       case 'KEY REL':
         this.entry = null;
         this.crew = null;
         this.keyRelWanted = false;
+        this.onInput('KEYREL');
         break;
       case 'RSET':
         this.lamps.oprErr = false;
         this.lamps.prog = false;
         this.lamps.restart = false;
+        this.onInput('RSET');
         break;
       default:
         this.lamps.oprErr = true;   // a sign key outside a data load
@@ -106,6 +111,7 @@ export class MissionDsky {
       this.entry = null;
       this.crew = null;
       if (prog.length !== 2 || !this.onCommand({ type: 'program', prog })) this.lamps.oprErr = true;
+      else this.onInput(`P${prog}`);
       return;
     }
     if (!this.entry) return;
@@ -135,6 +141,7 @@ export class MissionDsky {
       else if (typeof result === 'object') this.crew = result;   // e.g. V82 answers with V16N44
       else this.crew = null;
     }
+    if (!this.lamps.oprErr) this.onInput(DISPLAY_VERBS.has(verb) ? `V${verb}N${noun}` : `V${verb}`);
   }
 
   valuesFor(noun) {

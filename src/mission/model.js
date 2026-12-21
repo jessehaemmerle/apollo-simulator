@@ -46,7 +46,9 @@ export function keyframes(frames, t) {
 /** Radius and true anomaly on an ellipse, `dt` seconds after perigee. */
 export function kepler(a, e, mu, dt) {
   const M = Math.sqrt(mu / a ** 3) * dt;
-  let E = M;
+  // Started at E = M, Newton's method overshoots and never settles on the very
+  // eccentric coast ellipses (e near 0.98); from pi it converges for any M in 0..pi.
+  let E = e > 0.8 ? Math.PI : M;
   for (let i = 0; i < 30; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
   const r = a * (1 - e * Math.cos(E));
   const nu = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
@@ -75,10 +77,20 @@ const OUT_A = fitEllipse(OUT_RP, OUT_R_ARRIVAL, T.LOI1 - T.TLI_OFF);
 const OUT_E = 1 - OUT_RP / OUT_A;
 const OUT_APSE = -kepler(OUT_A, OUT_E, MU_EARTH, T.LOI1 - T.TLI_OFF).nu;   // arrival points along +x
 
-// Return: perigee 40 km up shortly after entry interface, leaving from the Moon at TEI cut-off.
+// Return: leaving from the Moon at TEI cut-off towards a vacuum perigee 40 km up. The time of
+// perigee is chosen so that the path crosses entry interface, 122 km up, exactly on time.
 const BACK_RP = R_EARTH + 40;
-const BACK_T_PERIGEE = T.ENTRY + 20;
-const BACK_A = fitEllipse(BACK_RP, MOON_DISTANCE - LUNAR_ORBIT_R, BACK_T_PERIGEE - T.TEI_OFF);
+let BACK_T_PERIGEE = T.ENTRY + 150, BACK_A = 0;
+for (let pass = 0; pass < 4; pass++) {
+  BACK_A = fitEllipse(BACK_RP, MOON_DISTANCE - LUNAR_ORBIT_R, BACK_T_PERIGEE - T.TEI_OFF);
+  let lo = 0, hi = 3000;
+  for (let i = 0; i < 50; i++) {
+    const dt = (lo + hi) / 2;
+    if (kepler(BACK_A, 1 - BACK_RP / BACK_A, MU_EARTH, dt).r > R_EARTH + ENTRY_ALT) hi = dt;
+    else lo = dt;
+  }
+  BACK_T_PERIGEE = T.ENTRY + (lo + hi) / 2;
+}
 const BACK_E = 1 - BACK_RP / BACK_A;
 const BACK_APSE = moonAngleAt(T.TEI_OFF) + kepler(BACK_A, BACK_E, MU_EARTH, BACK_T_PERIGEE - T.TEI_OFF).nu;
 

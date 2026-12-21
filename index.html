@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apollo 11 – Missionssimulator</title>
+  <meta name="description" content="Die Apollo-11-Mission zum Nachspielen: mit der originalen Flugsoftware im emulierten Bordcomputer, dem DSKY im Originallayout und einem spielbaren Landeanflug.">
+  <link rel="preload" href="fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="bar">
+    <h1 class="bar__title">Apollo 11 <span>Missionssimulator</span></h1>
+    <div class="clock" aria-label="Missionszeit">
+      <span class="clock__caption">Zeit seit dem Start</span>
+      <output class="clock__get" id="get">000:00:00</output>
+      <span class="clock__utc" id="utc"></span>
+    </div>
+    <div class="transport" role="group" aria-label="Zeitsteuerung">
+      <button type="button" class="btn" id="pause" aria-pressed="false">Pause</button>
+      <div class="rates" role="radiogroup" aria-label="Zeitraffer" id="rates"></div>
+      <button type="button" class="btn" id="skip">Zum nächsten Ereignis</button>
+    </div>
+  </header>
+
+  <nav class="timeline" aria-label="Flugphasen">
+    <ol class="timeline__phases" id="phases"></ol>
+  </nav>
+
+  <main class="deck">
+    <section class="window" aria-labelledby="phase-title">
+      <div class="window__head">
+        <h2 id="phase-title"></h2>
+        <p id="phase-summary"></p>
+      </div>
+      <div class="window__glass">
+        <canvas id="scene" role="img" aria-label="Visualisierung der Flugphase"></canvas>
+        <p class="window__hold" id="hold" hidden>Die Uhr hält an. Der nächste Schritt liegt bei dir.</p>
+      </div>
+      <dl class="readouts" id="readouts"></dl>
+      <div class="flight" id="flight" hidden>
+        <p class="flight__hint">Du fliegst. Pfeil hoch und runter stellen die Sinkrate, Pfeil links und rechts die Neigung.</p>
+        <div class="flight__pad" role="group" aria-label="Handsteuerung">
+          <button type="button" class="btn" data-fly="rod+">Langsamer sinken</button>
+          <button type="button" class="btn" data-fly="rod-">Schneller sinken</button>
+          <button type="button" class="btn" data-fly="pitch-">Nach vorn neigen</button>
+          <button type="button" class="btn" data-fly="pitch+">Zurück neigen</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="console" aria-label="Bordcomputer">
+      <div class="console__head">
+        <div class="switch" role="radiogroup" aria-label="Wer steuert das DSKY?">
+          <button type="button" role="radio" id="src-mission" aria-checked="true">Missionsablauf</button>
+          <button type="button" role="radio" id="src-live" aria-checked="false">Originalsoftware</button>
+        </div>
+        <p class="console__craft" id="craft"></p>
+      </div>
+      <div id="dsky"></div>
+      <div class="plain" id="plain" aria-live="off"></div>
+      <p class="console__keys">Tastatur: Ziffern, <kbd>V</kbd> Verb, <kbd>N</kbd> Noun, <kbd>Enter</kbd> ENTR, <kbd>P</kbd> PRO, <kbd>C</kbd> CLR, <kbd>R</kbd> RSET, <kbd>K</kbd> KEY REL.</p>
+    </aside>
+
+    <section class="cards" aria-label="Flugplan">
+      <article class="card card--step" id="step" hidden></article>
+      <article class="card card--event" id="event" aria-live="polite"></article>
+      <article class="card card--lab" id="lab" hidden></article>
+    </section>
+  </main>
+
+  <footer class="credits">
+    <p>Flugsoftware: Luminary 099 und Comanche 055, MIT Instrumentation Laboratory, 1969 (gemeinfrei), Quelltext aus
+      <a href="https://github.com/chrislgarry/Apollo-11">chrislgarry/Apollo-11</a>. Kernspeicherabbilder und Emulator-Vorbild:
+      <a href="https://github.com/virtualagc/virtualagc">Virtual AGC</a>. Die Flugbahn ist eine an den Missionsdaten verankerte Näherung.</p>
+  </footer>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,355 @@
+/* Apollo 11 mission simulator: the page as an instrument panel.
+   Panel grey, black instrument windows, white engraved nomenclature,
+   paper cue cards, and electroluminescent green only inside the DSKY. */
+
+@font-face {
+  font-family: "Jost";
+  src: url("../fonts/jost-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Courier Prime";
+  src: url("../fonts/courier-prime-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --panel: #586064;
+  --panel-deep: #454c50;
+  --panel-edge: #343a3d;
+  --panel-raised: #6a7377;
+  --instrument: #0b0d0e;
+  --engraved: #f2f1ea;
+  --engraved-dim: #c9ccc8;
+  --paper: #eceae1;
+  --ink: #171a1b;
+  --ink-soft: #454a4c;
+  --el: #4df58f;
+  --el-off: #08100b;
+  --amber: #f2b33d;
+  --faceplate: #a4aaab;
+  --keycap: #25282a;
+  --font: "Jost", "Helvetica Neue", Arial, sans-serif;
+  --font-typed: "Courier Prime", "Courier New", monospace;
+  --step--1: 0.8125rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-3: 2.4rem;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--panel);
+  color: var(--engraved);
+  font: 400 var(--step-0)/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p, dl, dd, ol { margin: 0; padding: 0; }
+ol { list-style: none; }
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+
+/* ---- header: title, clock, transport ---- */
+.bar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1rem 2rem;
+  padding: 0.75rem clamp(0.75rem, 2.5vw, 2rem);
+  background: var(--panel-deep);
+  border-bottom: 2px solid var(--panel-edge);
+}
+.bar__title { font-size: var(--step-1); font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; }
+.bar__title span { font-weight: 400; color: var(--engraved-dim); }
+
+.clock { display: grid; justify-items: center; }
+.clock__caption { font-size: var(--step--1); color: var(--engraved-dim); }
+.clock__get { font-size: var(--step-3); font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 0.02em; }
+.clock__utc { font-size: var(--step--1); color: var(--engraved-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; justify-content: flex-end; }
+.rates { display: flex; }
+
+.btn, .rates button, .switch button {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.9rem;
+  background: var(--panel-raised);
+  border: 1px solid var(--panel-edge);
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn:hover, .rates button:hover, .switch button:hover { background: #76807f; }
+.btn:active { border-bottom-width: 1px; transform: translateY(2px); }
+.btn[aria-pressed="true"] { background: var(--amber); color: var(--ink); }
+.rates button { border-radius: 0; margin-left: -1px; font-variant-numeric: tabular-nums; }
+.rates button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.rates button:last-child { border-radius: 0 4px 4px 0; }
+.rates button[aria-checked="true"], .switch button[aria-checked="true"] { background: var(--engraved); color: var(--ink); }
+
+/* ---- timeline: the flight plan as a strip ---- */
+.timeline { background: var(--panel-edge); padding: 0 clamp(0.75rem, 2.5vw, 2rem); overflow-x: auto; }
+.timeline__phases { display: flex; gap: 2px; min-width: 60rem; }
+.timeline__phases li { flex: 1 1 0; }
+.timeline__phases button {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.5rem 0.55rem;
+  background: var(--panel-deep);
+  border: 0;
+  text-align: left;
+  font-size: var(--step--1);
+  line-height: 1.2;
+  color: var(--engraved-dim);
+  cursor: pointer;
+}
+.timeline__phases button:hover { color: var(--engraved); background: var(--panel); }
+.timeline__phases button[aria-current="step"] { color: var(--engraved); background: var(--panel); font-weight: 600; }
+.timeline__phases .is-past { color: var(--engraved); }
+.timeline__fill { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--amber); }
+
+/* ---- main deck ---- */
+.deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 25rem);
+  grid-template-areas: "window console" "cards console";
+  gap: 1.25rem clamp(1rem, 2vw, 2rem);
+  align-items: start;
+  padding: 1.25rem clamp(0.75rem, 2.5vw, 2rem) 2rem;
+  max-width: 100rem;
+  margin: 0 auto;
+}
+.window { grid-area: window; min-width: 0; }
+.console { grid-area: console; }
+.cards { grid-area: cards; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items: start; }
+
+.window__head { display: grid; gap: 0.15rem; margin-bottom: 0.75rem; }
+.window__head h2 { font-size: var(--step-2); font-weight: 600; line-height: 1.15; }
+.window__head p { max-width: 68ch; color: var(--engraved-dim); }
+
+.window__glass {
+  position: relative;
+  background: var(--instrument);
+  border: 3px solid var(--panel-edge);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px #000, 0 1px 0 var(--panel-raised);
+  aspect-ratio: 16 / 9;
+  max-height: 62vh;
+  width: 100%;
+  overflow: hidden;
+}
+#scene { display: block; width: 100%; height: 100%; }
+.window__hold {
+  position: absolute; left: 0.75rem; bottom: 0.75rem;
+  padding: 0.35rem 0.7rem;
+  background: var(--amber); color: var(--ink);
+  border-radius: 3px; font-weight: 600;
+}
+
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 1px;
+  margin-top: 0.75rem;
+  background: var(--panel-edge);
+  border: 1px solid var(--panel-edge);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.readouts > div { background: var(--panel-deep); padding: 0.45rem 0.7rem 0.5rem; }
+.readouts dt { font-size: var(--step--1); color: var(--engraved-dim); }
+.readouts dd { font-size: var(--step-1); font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+.readouts dd small { font-size: var(--step--1); font-weight: 400; color: var(--engraved-dim); }
+.readouts .is-warning dd { color: var(--amber); }
+
+.flight { margin-top: 0.75rem; display: grid; gap: 0.5rem; }
+.flight__pad { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.flight__pad .btn { flex: 1 1 9rem; min-height: 3rem; touch-action: manipulation; }
+
+/* ---- console: DSKY and its explanation ---- */
+.console { display: grid; gap: 0.75rem; justify-items: center; }
+.console__head { display: grid; gap: 0.4rem; width: 100%; }
+.switch { display: grid; grid-template-columns: 1fr 1fr; }
+.switch button { border-radius: 0; }
+.switch button:first-child { border-radius: 4px 0 0 4px; }
+.switch button:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
+.console__craft { font-size: var(--step--1); color: var(--engraved-dim); min-height: 2.4em; }
+.console__keys { font-size: var(--step--1); color: var(--engraved-dim); }
+kbd {
+  font: 500 0.8em var(--font);
+  padding: 0.05em 0.4em;
+  border: 1px solid var(--engraved-dim);
+  border-radius: 3px;
+}
+
+.plain { width: 100%; font-size: var(--step--1); display: grid; gap: 0.3rem; }
+.plain__row { display: grid; grid-template-columns: 4.6rem 1fr; gap: 0.5rem; padding-top: 0.3rem; border-top: 1px solid var(--panel-edge); }
+.plain__row b { font-weight: 600; }
+.plain__row span { color: var(--engraved-dim); }
+.plain__row em { font-style: normal; color: var(--engraved); }
+.plain__source { color: var(--engraved-dim); }
+
+/* ---- the DSKY ---- */
+.dsky {
+  --u: min(1rem, 4.1vw);
+  width: calc(var(--u) * 23.5);
+  padding: calc(var(--u) * 0.9);
+  background:
+    radial-gradient(circle at 0.7em 0.7em, #5c6163 0 0.22em, transparent 0.24em),
+    radial-gradient(circle at calc(100% - 0.7em) 0.7em, #5c6163 0 0.22em, transparent 0.24em),
+    radial-gradient(circle at 0.7em calc(100% - 0.7em), #5c6163 0 0.22em, transparent 0.24em),
+    radial-gradient(circle at calc(100% - 0.7em) calc(100% - 0.7em), #5c6163 0 0.22em, transparent 0.24em),
+    var(--faceplate);
+  border: 2px solid #6d7374;
+  border-radius: calc(var(--u) * 0.5);
+  box-shadow: 0 0.25em 0 var(--panel-edge);
+  font-size: var(--u);
+  user-select: none;
+}
+.dsky__top { display: grid; grid-template-columns: 9fr 11fr; gap: calc(var(--u) * 0.8); margin: calc(var(--u) * 0.6) calc(var(--u) * 0.4) calc(var(--u) * 0.9); }
+
+.dsky__lamps {
+  display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 0.22em;
+  padding: 0.35em; background: #16181a; border-radius: 0.3em;
+}
+.lamp {
+  display: grid; place-items: center;
+  min-height: 2.3em; padding: 0.1em;
+  background: #7d807b; color: #101213;
+  font-size: 0.62em; font-weight: 600; line-height: 1.1; letter-spacing: 0.02em;
+  text-align: center; white-space: pre-line;
+  border-radius: 0.15em;
+}
+.lamp--white.on { background: #fffdf0; box-shadow: 0 0 1em rgba(255, 253, 240, 0.75); }
+.lamp--amber.on { background: #ffc03d; box-shadow: 0 0 1em rgba(255, 192, 61, 0.75); }
+
+.dsky__el { background: #060807; border-radius: 0.3em; padding: 0.2em; }
+.dsky__el svg { display: block; width: 100%; height: auto; }
+.seg-digit polygon, .seg-digit rect { fill: var(--el-off); }
+.seg-digit .on { fill: var(--el); filter: drop-shadow(0 0 2.5px rgba(77, 245, 143, 0.75)); }
+.el-rule { fill: var(--el); opacity: 0.85; }
+.el-label rect { fill: #0f2318; }
+.el-label text { fill: #060807; font: 600 11px var(--font); letter-spacing: 0.06em; }
+.el-label.on rect { fill: var(--el); }
+.el-label--acty text { font-size: 13px; }
+.dsky.is-dark .seg-digit .on, .dsky.is-dark .el-rule, .dsky.is-dark .el-label.on rect { fill: var(--el-off); filter: none; }
+
+.dsky__keys {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: repeat(6, calc(var(--u) * 1.42));
+  gap: calc(var(--u) * 0.32);
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 0.4) calc(var(--u) * 0.3);
+}
+.key {
+  display: grid; place-items: center;
+  padding: 0;
+  background: var(--keycap);
+  border: 1px solid #0e1011;
+  border-bottom-width: 0.28em;
+  border-radius: 0.3em;
+  color: var(--engraved);
+  font-size: 0.74em; font-weight: 600; line-height: 1.1; letter-spacing: 0.03em;
+  white-space: pre-line;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.key--figure { font-size: 1.35em; font-weight: 500; }
+.key:hover { background: #303436; }
+.key.is-down { border-bottom-width: 1px; transform: translateY(0.2em); background: #1a1c1d; }
+.key.is-wanted { box-shadow: 0 0 0 2px var(--amber); }
+
+/* ---- cue cards: paper on the panel ---- */
+.card {
+  background: var(--paper);
+  color: var(--ink);
+  padding: 1rem 1.15rem 1.1rem;
+  border-radius: 3px;
+  box-shadow: 0 2px 0 var(--panel-edge);
+}
+.card h3 { font-size: var(--step-1); font-weight: 600; line-height: 1.2; }
+.card p { max-width: 62ch; }
+.card p + p, .card h3 + p { margin-top: 0.5rem; }
+.card__time { font-size: var(--step--1); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.card blockquote { margin: 0.75rem 0 0; padding-left: 0.9rem; border-left: 3px solid var(--ink); font: 400 var(--step-0)/1.4 var(--font-typed); }
+.card blockquote cite { display: block; margin-top: 0.2rem; font: 500 var(--step--1) var(--font); font-style: normal; color: var(--ink-soft); }
+.card .btn { background: var(--ink); color: var(--paper); border-color: #000; }
+.card .btn:hover { background: #2d3234; }
+.card .btn--quiet { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
+.card .btn--quiet:hover { background: rgba(23, 26, 27, 0.08); }
+.card__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.85rem; }
+
+.card--step { border-top: 6px solid var(--amber); }
+.keys { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.75rem; }
+.keys span {
+  display: grid; place-items: center;
+  min-width: 2.2rem; height: 2.2rem; padding: 0 0.4rem;
+  background: var(--keycap); color: var(--engraved);
+  border-radius: 4px; font-size: var(--step--1); font-weight: 600;
+}
+.keys span.is-done { background: #9a9d98; color: var(--ink); }
+
+.card--lab { grid-column: 1 / -1; }
+.card--lab h3 { margin-bottom: 0.25rem; }
+.card--lab > p { max-width: 75ch; }
+.lab__grid { display: grid; gap: 1rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin-top: 0.9rem; }
+.lab__grid h4 { margin: 0 0 0.35rem; font-size: var(--step-0); font-weight: 600; }
+.lab__regs { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.9rem; font-variant-numeric: tabular-nums; }
+.lab__regs dt { color: var(--ink-soft); }
+.lab__regs dd { font-family: var(--font-typed); }
+.lab__busy { display: grid; gap: 0.3rem; }
+.lab__busy li { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; position: relative; padding: 0.1rem 0.35rem; font-size: var(--step--1); }
+.lab__busy li::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--share, 0%); background: rgba(23, 26, 27, 0.14); border-radius: 2px; }
+.lab__busy button { position: relative; background: none; border: 0; padding: 0; text-align: left; font: 500 var(--step--1) var(--font-typed); color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.lab__busy span { position: relative; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.lab__source { margin: 1rem 0 0; }
+.lab__source figcaption { font-size: var(--step--1); color: var(--ink-soft); margin-bottom: 0.3rem; }
+.lab__source pre {
+  margin: 0; padding: 0.7rem 0.8rem; overflow-x: auto;
+  background: #dedccf; border-radius: 3px;
+  font: 400 0.8rem/1.45 var(--font-typed); tab-size: 8;
+}
+.lab__source mark { background: var(--amber); color: var(--ink); }
+
+.credits { padding: 1rem clamp(0.75rem, 2.5vw, 2rem) 2rem; font-size: var(--step--1); color: var(--engraved-dim); max-width: 100rem; margin: 0 auto; }
+.credits p { max-width: 90ch; }
+
+[hidden] { display: none !important; }
+
+/* ---- narrower screens ---- */
+@media (max-width: 62rem) {
+  .bar { grid-template-columns: 1fr auto; }
+  .transport { grid-column: 1 / -1; justify-content: flex-start; }
+  .clock { justify-items: end; }
+  /* One column: the step card sits directly above the DSKY it asks you to use. */
+  .deck { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
+  .window, .console { grid-area: auto; }
+  .cards { display: contents; }
+  .window { order: 1; }
+  .card--step { order: 2; }
+  .console { order: 3; }
+  .card--lab { order: 4; }
+  .card--event { order: 5; }
+  .window__glass { aspect-ratio: 4 / 3; max-height: 56vh; }
+}
+@media (max-width: 34rem) {
+  .bar__title span { display: none; }
+  .clock__get { font-size: var(--step-2); }
+  .clock__utc { display: none; }
+  .btn, .rates button { padding-inline: 0.6rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
