@@ -54,7 +54,7 @@ export const STEPS = [
     title: 'Triebwerk freigeben', why: 'Verb 99 blinkt. PRO gibt die 30-Sekunden-Zündung frei.' },
   { id: 'pdi-p63', at: T.PDI - 900, hold: T.PDI - 300, expect: 'P63', keys: 'V37E63E',
     title: 'Programm 63 wählen', why: 'P63 ist die Bremsphase des Landeanflugs. Der Computer rechnet den Zündzeitpunkt aus.' },
-  { id: 'pdi-n61', at: T.PDI - 290, hold: T.PDI - 60, after: 'pdi-p63', expect: 'PRO', keys: 'P',
+  { id: 'pdi-n61', at: T.PDI - 900, hold: T.PDI - 60, after: 'pdi-p63', expect: 'PRO', keys: 'P',
     title: 'Zündrechnung bestätigen', why: 'Noun 61 blinkt: Brenndauer bis zur nächsten Phase, Zeit bis zur Zündung, seitliche Ablage. PRO bestätigt.' },
   { id: 'pdi-go', at: T.PDI - 5, hold: T.PDI - 1, expect: 'PRO', keys: 'P',
     title: 'Triebwerk freigeben', why: 'Verb 99 blinkt zum letzten Mal vor der Landung. PRO – und das Abstiegstriebwerk zündet.' },
@@ -83,6 +83,7 @@ export const STEPS = [
 ];
 
 const byId = Object.fromEntries(STEPS.map((s) => [s.id, s]));
+const EARLY = 120;   // seconds before a step is offered in which its input already counts
 
 export class Mission {
   constructor(startAt = MISSION_START) {
@@ -106,6 +107,9 @@ export class Mission {
   /** Move the clock to `t`. Steps before it count as done by the historical crew. */
   jumpTo(t) {
     this.t = Math.min(Math.max(t, MISSION_START), MISSION_END);
+    // The last two minutes of the approach are flown, not jumped into: beyond the decision point a
+    // jump lands where history did.
+    if (this.t > T.PDI + 612 && this.t < T.TOUCHDOWN) this.t = T.TOUCHDOWN;
     this.done = new Set(STEPS.filter((s) => (s.hold ?? s.expires ?? s.at) < this.t).map((s) => s.id));
     this.verdictPending = false;
     this.holding = false;
@@ -122,10 +126,6 @@ export class Mission {
       this.descent.onAlarm = null;
       this.descent.step(this.t - T.PDI);
       this.attachDescent();
-      if (this.done.has('takeover')) {
-        this.descent.takeOver();
-        this.descent.setAutopilot(true);
-      }
     }
     this.refresh();
     if (this.onJump) this.onJump();
@@ -157,6 +157,7 @@ export class Mission {
     if (outcome === 'landed') {
       this.t = T.TOUCHDOWN;
       this.done.add('takeover');
+      this.dsky.lamps.prog = false;   // the crew reset the last alarm on the way down
     } else {
       this.verdictPending = true;
       this.say(outcome === 'crashed' ? 'Absturz' : 'Bruchlandung', verdict);
@@ -186,8 +187,9 @@ export class Mission {
 
   /** Something the crew did; completes the step that was waiting for it. */
   signal(input) {
+    const early = input === 'PRO' ? 0 : EARLY;
     const step = STEPS.find((s) => !this.done.has(s.id) && s.expect === input
-      && this.t >= s.at - 1200 && (s.expires === undefined || this.t < s.expires)
+      && this.t >= s.at - early && (s.expires === undefined || this.t < s.expires)
       && (!s.after || this.done.has(s.after)));
     if (step) {
       this.done.add(step.id);
@@ -213,7 +215,7 @@ export class Mission {
     if (c.type === 'proceed') return true;
     if (c.type === 'program') {
       if (c.prog === '00') return true;
-      return STEPS.some((s) => !this.done.has(s.id) && s.expect === `P${c.prog}` && this.t >= s.at - 1200 && this.t < (s.hold ?? s.expires ?? Infinity) + 1);
+      return STEPS.some((s) => !this.done.has(s.id) && s.expect === `P${c.prog}` && this.t >= s.at - EARLY && this.t < (s.hold ?? s.expires ?? Infinity) + 1);
     }
     if (c.verb === '82') return this.nounValues('44') ? { verb: '16', noun: '44' } : false;
     if (c.verb === '57') return phaseAt(this.t).id === 'descent';
@@ -261,13 +263,15 @@ export class Mission {
 
   /** Jump to just before the next thing worth seeing. */
   skipAhead() {
-    const candidates = [
-      ...STEPS.filter((s) => !this.done.has(s.id)).map((s) => (s.hold ?? s.at) - 8),
-      ...EVENTS.filter((e) => e.major).map((e) => e.t - 10),
-    ].filter((t) => t > this.t + 12);
-    if (!candidates.length) return;
-    const target = Math.min(...candidates);
     if (this.descent && !this.descent.state.outcome) return;
+    const candidates = [
+      ...STEPS.filter((s) => !this.done.has(s.id)).map((s) => s.hold ?? s.at),
+      ...EVENTS.filter((e) => e.major).map((e) => e.t),
+    ].filter((t) => t > this.t + 0.5);
+    if (!candidates.length) return;
+    // Stop a few seconds short, so that the moment itself is seen; if it is already that close, go to it.
+    const next = Math.min(...candidates);
+    const target = next - 8 > this.t ? next - 8 : next;
     // Steps that lapse on the way are not marked done; they simply expire.
     const done = new Set(this.done);
     this.jumpTo(target);
@@ -306,7 +310,7 @@ export class Mission {
         const flash = t >= T.LM_LIFTOFF - 5 && !done.has('ascent-go');
         return { prog: '12', display: flash ? { verb: '99', noun: '74', flash: true } : { verb: '06', noun: '33' } };
       }
-      if (!done.has('p68')) return { prog: '66', display: { verb: '06', noun: '60' } };
+      if (!done.has('p68') && t < byId.p68.expires) return { prog: '66', display: { verb: '06', noun: '60' } };
       if (t < T.TOUCHDOWN + 1800) return { prog: '68', display: { verb: '06', noun: '43' } };
       return { prog: '00', display: null };
     }
@@ -369,7 +373,7 @@ export class Mission {
     }
 
     // Lunar module
-    const d = this.descent?.state;
+    const d = phase.id === 'descent' || phase.id === 'surface' ? this.descent?.state : undefined;
     const feet = (m) => m / M_PER_FT;
     switch (noun) {
       case '40': {
@@ -394,7 +398,7 @@ export class Mission {
       case '64':
         if (!d) return null;
         // Seconds left in which the landing point can still be moved, and where to look for it in the window.
-        return [`+${String(Math.max(0, Math.round(615 - d.t))).padStart(2, '0').slice(-2)} ${String(Math.round(35 + d.pitchDeg * 0.3)).padStart(2, '0')}`,
+        return [`+${String(Math.min(99, Math.max(0, Math.round(615 - d.t)))).padStart(2, '0')} ${String(Math.round(35 + d.pitchDeg * 0.3)).padStart(2, '0')}`,
           scaled(feet(d.vz), 'XXXX.X'), scaled(feet(d.h), 'XXXXX.')];
       case '60':
         if (d) return [scaled(feet(d.vx), 'XXXX.X'), scaled(feet(d.vz), 'XXXX.X'), scaled(feet(d.h), 'XXXXX.')];

@@ -456,6 +456,9 @@ function frame(now) {
       : `DSKY von ${PROGRAMS[craft()].craft}. Die Anzeige folgt dem Missionsablauf.`;
     $('hold').hidden = !(mission.holding && source === 'mission');
     $('flight').hidden = !(mission.descent?.state.manual && !mission.descent.state.outcome && source === 'mission');
+    $('flight-hint').textContent = mission.descent?.state.autopilot
+      ? 'Armstrong fliegt. Mit einer Pfeiltaste oder einem der Knöpfe übernimmst du.'
+      : 'Du fliegst. Pfeil hoch und runter stellen die Sinkrate, Pfeil links und rechts die Neigung.';
     renderTimeline();
     renderReadouts();
     renderPlain(snapshot);

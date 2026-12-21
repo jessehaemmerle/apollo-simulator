@@ -51,6 +51,7 @@ const REF_X = (() => {
 
 const ALARMS = [[317, 1202], [357, 1202], [554, 1201], [578, 1202]];
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const de = (v) => v.toFixed(1).replace('.', ',');
 
 /**
  * @typedef {object} DescentState
@@ -166,9 +167,10 @@ export class Descent {
     const s = this.state;
     // Hold a speed from which a gentle 0.3 m/s² of braking stops over the landing spot.
     const distance = Math.max(0, HISTORIC_TOUCHDOWN_X - s.x);
-    const wantedSpeed = Math.min(18, Math.sqrt(0.6 * distance), 0.25 * distance);
-    this.pitchTarget = clamp(4 * (s.vx - wantedSpeed), -14, 16);
-    s.rodRate = s.h > 90 ? -2.0 : s.h > 60 ? -0.9 : s.h > 30 ? -1.0 : -0.5;
+    const wantedSpeed = Math.min(Math.max(18, 0.045 * s.h + 12), Math.sqrt(0.6 * distance), 0.25 * distance);
+    this.pitchTarget = clamp(4 * (s.vx - wantedSpeed), -14, s.h > 150 ? 40 : 16);
+    // High up, keep sinking the way the approach guidance did; the last hundred metres are his own.
+    s.rodRate = s.h > 110 ? -(0.6 + 0.0195 * s.h) : s.h > 90 ? -2.0 : s.h > 60 ? -0.9 : s.h > 30 ? -1.0 : -0.5;
   }
 
   integrate(dt) {
@@ -200,16 +202,16 @@ export class Descent {
       s.outcome = 'crashed';
       s.verdict = s.fuelPct <= 0
         ? 'Die Tanks waren leer. Ohne Schub ist Eagle auf die Oberfläche gestürzt.'
-        : `Aufschlag mit ${sink.toFixed(1)} m/s Sinkrate und ${drift.toFixed(1)} m/s Fahrt – das hält das Landegestell nicht aus.`;
+        : `Aufschlag mit ${de(sink)} m/s Sinkrate und ${de(drift)} m/s Fahrt – das hält das Landegestell nicht aus.`;
     } else if (inBoulders) {
       s.outcome = 'damaged';
       s.verdict = 'Aufgesetzt im Geröllfeld am Westkrater. Ein Landebein steht auf einem Felsbrocken, die Fähre ist gekippt.';
     } else if (sink > 2.2 || drift > 1.3) {
       s.outcome = 'damaged';
-      s.verdict = `Hart aufgesetzt: ${sink.toFixed(1)} m/s Sinkrate, ${drift.toFixed(1)} m/s Fahrt. Das Landegestell ist verbogen.`;
+      s.verdict = `Hart aufgesetzt: ${de(sink)} m/s Sinkrate, ${de(drift)} m/s Fahrt. Das Landegestell ist verbogen.`;
     } else {
       s.outcome = 'landed';
-      s.verdict = `Sauber gelandet mit ${sink.toFixed(1)} m/s Sinkrate. Treibstoff für ${Math.max(0, Math.round(s.fuelSeconds))} Sekunden war noch übrig.`;
+      s.verdict = `Sauber gelandet mit ${de(sink)} m/s Sinkrate. Treibstoff für ${Math.max(0, Math.round(s.fuelSeconds))} Sekunden war noch übrig.`;
     }
     s.vx = 0;
     s.vz = 0;

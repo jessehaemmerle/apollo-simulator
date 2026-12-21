@@ -12,6 +12,9 @@ export const PROGRAMS = Object.freeze({
 });
 
 const SAMPLE_EVERY = 61;   // machine cycles between program-counter samples; prime, so it does not beat with the timers
+// The flight software looks at the PRO line only every 120 ms or so. A real finger holds the key
+// longer than that; a tap on a screen or a key stroke often does not, so PRO stays down at least this long.
+const PRO_MIN_CYCLES = Math.round(0.25 * MCT_PER_SECOND);
 const octal = (v, width = 5) => v.toString(8).padStart(width, '0');
 
 /** The guided things to try, typed for the user on request. */
@@ -31,12 +34,21 @@ export class Lab {
     this.load = load;
     /** @type {Record<string, {agc: AGC, dsky: DskyState, symbols: object, labelAt: Int32Array, labels: any[], counts: Map<number, number>, busy: [number, number][], sampleClock: number, secondClock: number}>} */
     this.computers = {};
+    this.loading = {};
     this.sources = new Map();
   }
 
   /** Power up the computer of a spacecraft ('LM' or 'CM') the first time it is needed. */
-  async computer(craft) {
-    if (this.computers[craft]) return this.computers[craft];
+  computer(craft) {
+    // One load per spacecraft, however often it is asked for; a failed load may be tried again.
+    this.loading[craft] ??= this.powerUp(craft).catch((error) => {
+      delete this.loading[craft];
+      throw error;
+    });
+    return this.loading[craft];
+  }
+
+  async powerUp(craft) {
     const { name } = PROGRAMS[craft];
     const [rom, symbols] = await Promise.all([
       this.load(`roms/${name}.bin`).then((r) => r.arrayBuffer()),
@@ -60,7 +72,8 @@ export class Lab {
         else labelAt[i] = last;
       }
     }
-    this.computers[craft] = { agc, dsky, symbols, labels, labelAt, counts: new Map(), busy: [], sampleClock: 0, secondClock: 0 };
+    this.computers[craft] = { agc, dsky, symbols, labels, labelAt, counts: new Map(), busy: [], busyVersion: 0,
+      sampleClock: 0, secondClock: 0, proUntil: 0, proReleasePending: false };
     return this.computers[craft];
   }
 
@@ -74,6 +87,10 @@ export class Lab {
       agc.cycle();
       if (++c.sampleClock >= SAMPLE_EVERY) {
         c.sampleClock = 0;
+        if (c.proReleasePending && agc.cycleCounter >= c.proUntil) {
+          c.proReleasePending = false;
+          agc.setProceed(false);
+        }
         const loc = agc.location;
         const label = loc ? labelAt[loc.bank * 1024 + loc.offset] : -1;
         counts.set(label, (counts.get(label) ?? 0) + 1);
@@ -84,6 +101,7 @@ export class Lab {
       c.secondClock = 0;
       const total = [...counts.values()].reduce((a, b) => a + b, 0) || 1;
       c.busy = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, n]) => [label, n / total]);
+      c.busyVersion++;
       counts.clear();
     }
   }
@@ -91,8 +109,14 @@ export class Lab {
   key(craft, name, down) {
     const c = this.computers[craft];
     if (!c) return;
-    if (name === 'PRO') c.agc.setProceed(down);
-    else if (down) c.agc.pressKey(KEY_CODES[name]);
+    if (name === 'PRO') {
+      if (down) {
+        c.agc.setProceed(true);
+        c.proUntil = c.agc.cycleCounter + PRO_MIN_CYCLES;
+        c.proReleasePending = false;
+      } else if (c.agc.cycleCounter >= c.proUntil) c.agc.setProceed(false);
+      else c.proReleasePending = true;
+    } else if (down) c.agc.pressKey(KEY_CODES[name]);
   }
 
   /** Set the computer's clock (TIME2, TIME1: centiseconds in double precision) to a mission time. */
@@ -125,9 +149,19 @@ export class Lab {
     const file = c.symbols.files[fileIndex];
     const path = `third_party/Apollo-11/${PROGRAMS[craft].name}/${file}`;
     if (!this.sources.has(path)) {
-      this.sources.set(path, this.load(path).then((r) => (r.ok ? r.text() : '')).then((t) => t.split('\n')));
+      const request = this.load(path).then((r) => {
+        if (!r.ok) throw new Error(`${path}: ${r.status}`);
+        return r.text();
+      }).then((t) => t.split('\n'));
+      request.catch(() => this.sources.delete(path));   // a failed fetch may be tried again
+      this.sources.set(path, request);
     }
-    const lines = await this.sources.get(path);
+    let lines;
+    try {
+      lines = await this.sources.get(path);
+    } catch {
+      return null;
+    }
     const from = Math.max(0, line - 1 - before);
     return { label, file, line, from: from + 1, lines: lines.slice(from, line + after) };
   }

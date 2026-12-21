@@ -29,8 +29,8 @@ export const octal = (n) => ` ${(n & 0o77777).toString(8).padStart(5, '0')}`;
 /** Noun 36: hours, minutes, and seconds to a hundredth. */
 export function clockRegisters(t) {
   const a = Math.abs(t);
-  const sign = (n) => signed(t < 0 ? -n : n);
-  return [sign(Math.floor(a / 3600)), sign(Math.floor(a / 60) % 60), sign(Math.floor((a % 60) * 100))];
+  const field = (n) => `${t < 0 ? '-' : '+'}${String(n).padStart(5, '0')}`;
+  return [field(Math.floor(a / 3600)), field(Math.floor(a / 60) % 60), field(Math.floor((a % 60) * 100))];
 }
 
 export const KM_PER_NMI = 1.852;

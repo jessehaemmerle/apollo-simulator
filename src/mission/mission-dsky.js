@@ -119,6 +119,7 @@ export class MissionDsky {
     const noun = this.nounDigits ? this.nounDigits.padStart(2, '0') : this.lastNoun;
     this.entry = null;
     this.busy();
+    let ok = true;
 
     if (verb === '37') {
       this.entry = 'program';
@@ -129,19 +130,21 @@ export class MissionDsky {
     } else if (verb === '34') {
       this.crew = null;
     } else if (verb === '33') {
-      if (!this.onCommand({ type: 'proceed' })) this.lamps.oprErr = true;
+      ok = Boolean(this.onCommand({ type: 'proceed' }));
     } else if (DISPLAY_VERBS.has(verb)) {
-      if (this.valuesFor(noun)) {
+      ok = Boolean(this.valuesFor(noun));
+      if (ok) {
         this.crew = { verb, noun };
         this.lastNoun = noun;
-      } else this.lamps.oprErr = true;
+      }
     } else {
       const result = this.onCommand({ type: 'verb', verb, noun });
-      if (!result) this.lamps.oprErr = true;
-      else if (typeof result === 'object') this.crew = result;   // e.g. V82 answers with V16N44
-      else this.crew = null;
+      ok = Boolean(result);
+      if (typeof result === 'object') this.crew = result;   // e.g. V82 answers with V16N44
+      else if (ok) this.crew = null;
     }
-    if (!this.lamps.oprErr) this.onInput(DISPLAY_VERBS.has(verb) ? `V${verb}N${noun}` : `V${verb}`);
+    if (ok) this.onInput(DISPLAY_VERBS.has(verb) ? `V${verb}N${noun}` : `V${verb}`);
+    else this.lamps.oprErr = true;
   }
 
   valuesFor(noun) {

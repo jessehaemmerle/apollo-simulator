@@ -220,6 +220,14 @@ export function stateAt(t) {
   } else if (t < T.ENTRY) {
     const { r, nu } = kepler(BACK_A, BACK_E, MU_EARTH, BACK_T_PERIGEE - t);
     pos = polar(r, BACK_APSE - nu);
+    // The fitted ellipse starts on the Earth-facing side of the Moon; Columbia leaves from wherever
+    // its orbit has carried it. Ease from one to the other over the first half hour.
+    const f = clamp01((t - T.TEI_OFF) / 1800);
+    if (f < 1) {
+      const orbit = add(moonPos, polar(LUNAR_ORBIT_R, lunarAngleAt(t)));
+      const s = f * f * (3 - 2 * f);
+      pos = { x: lerp(orbit.x, pos.x, s), y: lerp(orbit.y, pos.y, s) };
+    }
     altitudeKm = r - R_EARTH;
     speedKms = Math.sqrt(MU_EARTH * (2 / r - 1 / BACK_A));
   } else {
