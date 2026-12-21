@@ -17,11 +17,19 @@ dessen Tasten wirklich etwas tun. Grundlage ist der originale Flugsoftware-Quell
   im englischen Original.
 
 ## Nicht-Ziele
-- Kein geschlossener Regelkreis, in dem Luminary den Abstieg selbst fliegt (bräuchte IMU-,
-  Radar-, Triebwerks- und DAP-Simulation samt Pad-Load).
-- Keine vollständigen Cockpit-Panels außer dem DSKY.
-- Keine Bahnmechanik in Forschungsqualität; die Flugbahn ist eine an den historischen
-  Eckdaten verankerte Näherung.
+- Keine vollständigen Cockpit-Panels außer dem DSKY und den wenigen Schaltern, die der Landeanflug braucht.
+- Keine Bahnmechanik in Forschungsqualität; die Flugbahn des Missionsablaufs ist eine an den
+  historischen Eckdaten verankerte Näherung.
+
+## Erweiterung (zweiter Auftrag)
+- **Handbuch und freie Eingabe:** Ein Handbuch in der Seite (Bedienung, Verben, Nouns, Programme,
+  Alarm-, Checklisten- und Optionscodes, Abläufe), erzeugt aus dem Listing, und eine Befehlszeile
+  für Tastenfolgen.
+- **Geschlossener Regelkreis:** Trägheitsplattform, Landeradar, Abstiegstriebwerk und
+  Lagedüsen werden simuliert, damit Luminary 099 den Landeanflug selbst fliegt. Startzustand ist
+  der Speicher von Eagle 15 Minuten vor der Zündung aus dem NASSP-Projekt (GPL-2). Nach dem
+  Laden wirkt die Simulation nur über echte Schnittstellen auf den Rechner (Kanäle, Zählimpulse,
+  Unterbrechungen, Tasten); Führungsgrößen werden nicht von außen gesetzt.
 
 ## Anti-Ziel
 Ein DSKY, das Originaltreue vortäuscht. Was die Originalsoftware anzeigt und was das
