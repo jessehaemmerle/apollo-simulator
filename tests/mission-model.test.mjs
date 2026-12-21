@@ -97,3 +97,42 @@ test('the return path meets entry interface at its altitude instead of jumping t
   assert.ok(Math.abs(before.altitudeKm - 122) < 15, `altitude one second before entry: ${before.altitudeKm}`);
   assert.ok(Math.abs(before.speedKms - 11.03) < 0.15, `speed ${before.speedKms}`);
 });
+
+const moonAngle = (p, moon) => Math.atan2(p.y - moon.y, p.x - moon.x);
+const revolutions = (from, to, pick) => {
+  let total = 0, last = null;
+  for (let t = from; t <= to; t += 5) {
+    const s = stateAt(t);
+    const a = moonAngle(pick(s), s.moonPos);
+    if (last !== null) total += Math.atan2(Math.sin(a - last), Math.cos(a - last));
+    last = a;
+  }
+  return Math.abs(total) / (2 * Math.PI);
+};
+
+test('during the rendezvous Eagle circles the Moon about as often as Columbia, not a dozen times', () => {
+  const from = get(124, 29, 15), to = get(128, 3, 0) - 1;
+  const eagle = revolutions(from, to, (s) => s.lmPos), columbia = revolutions(from, to, (s) => s.pos);
+  assert.ok(Math.abs(eagle - columbia) < 0.5, `Eagle ${eagle.toFixed(2)} revolutions, Columbia ${columbia.toFixed(2)}`);
+});
+
+test('Eagle reaches orbit behind and below Columbia and closes the gap until docking', () => {
+  const gap = (t) => { const s = stateAt(t); return dist(s.pos, s.lmPos); };
+  const insertion = stateAt(get(124, 29, 15) + 1);
+  const lead = Math.atan2(Math.sin(moonAngle(insertion.lmPos, insertion.moonPos) - moonAngle(insertion.pos, insertion.moonPos)),
+    Math.cos(moonAngle(insertion.lmPos, insertion.moonPos) - moonAngle(insertion.pos, insertion.moonPos)));
+  // Both fly towards decreasing angle, so "behind" is a larger angle.
+  assert.ok(lead > 0.15 && lead < 0.45, `Eagle trails by ${(lead * 180 / Math.PI).toFixed(1)} degrees`);
+  assert.ok(insertion.lmAltitudeKm < 30);
+  assert.ok(gap(get(126, 0, 0)) < gap(get(124, 40, 0)));
+  assert.ok(gap(get(128, 2, 59)) < 5, `gap one second before docking: ${gap(get(128, 2, 59))} km`);
+});
+
+test('Eagle never jumps either', () => {
+  let last = stateAt(get(100, 12, 0)).lmPos;
+  for (let t = get(100, 12, 0) + 10; t < get(130, 9, 0); t += 10) {
+    const p = stateAt(t).lmPos;
+    assert.ok(dist(p, last) < 60, `jump of ${dist(p, last).toFixed(0)} km at ${formatGet(t)}`);
+    last = p;
+  }
+});

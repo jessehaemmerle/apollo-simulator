@@ -99,8 +99,19 @@ const parkingAngleAt = (t) => OUT_APSE + PARKING_RATE * (t - T.TLI_OFF);
 const PAD_ANGLE = parkingAngleAt(T.ORBIT) - 2640 / R_EARTH;    // insertion is 2640 km downrange
 
 // Lunar orbit: Columbia passes behind the Moon (angle 0) at LOI.
-const lunarAngleAt = (t) => LUNAR_RATE * (t - T.LOI1);
-const LANDING_SITE_ANGLE = lunarAngleAt(T.TOUCHDOWN) - 0.35;   // Columbia was a little ahead overhead at landing
+const baseLunarAngleAt = (t) => LUNAR_RATE * (t - T.LOI1);
+const LANDING_SITE_ANGLE = baseLunarAngleAt(T.TOUCHDOWN) - 0.35;   // Columbia was a little ahead overhead at landing
+const ASCENT_ARC = 0.17;            // Eagle reaches orbit this far (radians) downrange of the landing site
+const RENDEZVOUS_LEAD = 0.26;       // ... and 15 degrees behind Columbia, as the lift-off time was chosen for
+// A constant orbital rate would leave Columbia anywhere along its orbit when Eagle lifts off. In the
+// flight the phasing was right because lift-off was timed for it; here Columbia's phase is trimmed
+// gradually during the surface stay (by less than half a revolution in eleven) to the same effect.
+const PHASE_TRIM = (() => {
+  const wanted = LANDING_SITE_ANGLE - ASCENT_ARC - RENDEZVOUS_LEAD;
+  const error = wanted - baseLunarAngleAt(T.LM_ORBIT);
+  return Math.atan2(Math.sin(error), Math.cos(error));
+})();
+const lunarAngleAt = (t) => baseLunarAngleAt(t) + PHASE_TRIM * clamp01((t - T.TOUCHDOWN) / (T.LM_ORBIT - T.TOUCHDOWN));
 
 // Ascent, from the launch vehicle's flight evaluation: [GET s, value].
 const ASCENT_ALT = [[0, 0], [30, 1.6], [66, 7.8], [83, 13.4], [135, 44], [162, 67], [197, 100], [300, 150],
@@ -136,14 +147,13 @@ function lmLunar(t) {
   if (t < T.LM_LIFTOFF) return { r: R_MOON, angle: LANDING_SITE_ANGLE };
   if (t < T.LM_ORBIT) {
     const f = clamp01((t - T.LM_LIFTOFF) / (T.LM_ORBIT - T.LM_LIFTOFF));
-    return { r: R_MOON + 17 * Math.sin((Math.PI / 2) * f), angle: LANDING_SITE_ANGLE - 0.17 * f * f };
+    return { r: R_MOON + 17 * Math.sin((Math.PI / 2) * f), angle: LANDING_SITE_ANGLE - ASCENT_ARC * f * f };
   }
   if (t < T.DOCKING) {
-    // Catching up from below and behind.
+    // Catching up from below and behind: the lower orbit is the faster one.
     const f = clamp01((t - T.LM_ORBIT) / (T.DOCKING - T.LM_ORBIT));
     const s = f * f * (3 - 2 * f);
-    const startAngle = LANDING_SITE_ANGLE - 0.17 + LUNAR_RATE * 1.12 * (t - T.LM_ORBIT);
-    return { r: R_MOON + lerp(17, LUNAR_ORBIT_ALT, s), angle: lerp(startAngle, csm, s) };
+    return { r: R_MOON + lerp(17, LUNAR_ORBIT_ALT, s), angle: csm + RENDEZVOUS_LEAD * (1 - s) };
   }
   return { r: LUNAR_ORBIT_R, angle: csm };
 }
