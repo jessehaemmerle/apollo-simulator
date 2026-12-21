@@ -93,5 +93,10 @@ for (const name of ['Luminary099', 'Comanche055']) {
     seconds(1);
     assert.equal(dsky.snapshot().r1, ' 00000', 'no alarm code stored');
     assert.equal(agc.restarts, 0, 'no hardware restart');
+    // Addresses from the symbol table built out of the assembly sources.
+    assert.equal(agc.peek(0o1362), 0o10, 'SMODE still asks for the self-check');
+    assert.equal(agc.peek(0o1365), 0, 'ERCOUNT: the self-check counted no errors');
+    const passes = agc.peek(0o1366) + agc.peek(0o1367) + agc.peek(0o1370);
+    assert.ok(passes > 0, 'SCOUNT: the self-check completed passes');
   });
 }
