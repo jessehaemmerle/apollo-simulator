@@ -82,10 +82,15 @@ node tools/build-symbols.mjs     # Symboltabellen, mit Abgleich gegen die Speich
 node tools/build-reference.mjs   # Verb- und Noun-Listen aus den Listings
 ```
 
+Für Hosting-Dienste, die die rund 170 einzelnen `.agc`-Dateien nicht ausliefern, packt
+`node tools/bundle-sources.mjs` die Listings in je eine Datei `roms/<Programm>.sources.json`.
+Die Seite fragt zuerst die Einzeldateien an und greift sonst auf das Bündel zurück.
+
 ## Tastatur
 
 Ziffern, `V` Verb, `N` Noun, `Enter` ENTR, `P` PRO, `C` CLR, `R` RSET, `K` KEY REL,
 `+` und `-`. Im Handflug: Pfeil hoch/runter für die Sinkrate, links/rechts für die Neigung.
+Die Kürzel lassen sich unter dem DSKY abschalten.
 
 ## Quellen und Lizenzen
 

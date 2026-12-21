@@ -146,3 +146,26 @@ test('a short tap on PRO still reaches the flight software', async () => {
   assert.notEqual(c.dsky.snapshot().r2, first, 'the display moved on to the next bank');
   assert.ok(MCT_PER_SECOND > 0);
 });
+
+test('where single listing files cannot be served, the excerpt comes from the bundled listings', async () => {
+  const asked = [];
+  const lab = new Lab(async (path) => {
+    asked.push(path);
+    if (path.endsWith('.agc')) return { ok: false, status: 404 };
+    if (path.endsWith('.sources.json')) {
+      const symbols = JSON.parse(await readFile(new URL('../roms/Luminary099.symbols.json', import.meta.url)));
+      const files = {};
+      for (const name of symbols.files) files[name] = String(await readFile(new URL(`../third_party/Apollo-11/Luminary099/${name}`, import.meta.url)));
+      return { ok: true, json: async () => ({ files }) };
+    }
+    const data = await readFile(new URL(`../${path}`, import.meta.url));
+    return { ok: true, arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), json: async () => JSON.parse(data) };
+  });
+  const c = await lab.computer('LM');
+  const index = c.labels.findIndex(([, , label]) => label === 'T4RUPT');
+  const excerpt = await lab.sourceAround('LM', index);
+  assert.equal(excerpt.label, 'T4RUPT');
+  assert.ok(excerpt.lines.some((line) => line.startsWith('T4RUPT')));
+  await lab.sourceAround('LM', index + 1);
+  assert.equal(asked.filter((p) => p.endsWith('.sources.json')).length, 1, 'the bundle is fetched once');
+});

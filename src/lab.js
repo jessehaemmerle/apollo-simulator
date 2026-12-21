@@ -140,6 +140,18 @@ export class Lab {
     ];
   }
 
+  /** All listing files of a program in one JSON file, where the host has one. */
+  bundle(craft) {
+    const path = `roms/${PROGRAMS[craft].name}.sources.json`;
+    if (!this.sources.has(path)) {
+      this.sources.set(path, this.load(path).then((r) => {
+        if (!r.ok) throw new Error(`${path}: ${r.status}`);
+        return r.json();
+      }));
+    }
+    return this.sources.get(path);
+  }
+
   /** Lines of the assembly source around a label, with the label's own line number. */
   async sourceAround(craft, labelIndex, before = 3, after = 9) {
     const c = this.computers[craft];
@@ -152,6 +164,12 @@ export class Lab {
       const request = this.load(path).then((r) => {
         if (!r.ok) throw new Error(`${path}: ${r.status}`);
         return r.text();
+      }).catch(async () => {
+        // Some hosts serve only a handful of files or refuse the .agc extension; there the
+        // listings travel as one bundle per program (tools/bundle-sources.mjs).
+        const text = (await this.bundle(craft)).files[file];
+        if (text === undefined) throw new Error(`${file} is not in the bundle`);
+        return text;
       }).then((t) => t.split('\n'));
       request.catch(() => this.sources.delete(path));   // a failed fetch may be tried again
       this.sources.set(path, request);
