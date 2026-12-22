@@ -306,7 +306,7 @@ export class LandingUi {
         <span class="cockpit__label">Rendezvous-Radar</span>
         <button type="button" class="btn" data-act="radar:lgc" ${pressed(crew.radarSwitch === 'lgc')}>LGC</button>
         <button type="button" class="btn" data-act="radar:slew" ${pressed(crew.radarSwitch === 'slew')}>SLEW wie 1969</button>
-        <span class="cockpit__note">${crew.radarSwitch === 'slew' ? 'Das Radar überschüttet den Rechner mit Zählimpulsen: Die Alarme 1201 und 1202 entstehen von selbst.' : 'In SLEW stand der Schalter am 20. Juli 1969 – die Ursache der Programmalarme.'}</span>
+        <span class="cockpit__note">${crew.radarSwitch === 'slew' ? 'Die Simulation speist jetzt die Zählimpulse des falsch geschalteten Radars ein. Sie kosten den Rechner rund 15 % seiner Zeit; die Alarme 1201 und 1202 meldet er dann selbst.' : 'In SLEW stand der Schalter am 20. Juli 1969 – die Ursache der Programmalarme.'}</span>
       </div>
       <div class="cockpit__group">
         <button type="button" class="btn" data-act="restart">Von vorn: 15 Minuten vor der Zündung</button>

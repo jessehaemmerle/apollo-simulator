@@ -494,7 +494,8 @@ test('M4 landing: the automatic landing program P65 sets Eagle down, and P68 con
 
   const speed = flight.simulated / ((Date.now() - flight.wallStart) / 1000);
   ctx.diagnostic(`P68 shows ${flight.display.r1} ${flight.display.r2}; ${flight.simulated.toFixed(0)} s simulated at ${speed.toFixed(0)} times real time`);
-  assert.ok(speed > 30, `the simulation ran at ${speed.toFixed(0)} times real time`);
+  // Around 100 on a developer machine; the floor is low because shared CI runners are slow and noisy.
+  assert.ok(speed > 8, `the simulation ran at ${speed.toFixed(0)} times real time`);
 });
 
 test('time: stepping is deterministic, and one long step equals many short ones', () => {
@@ -618,4 +619,49 @@ test('M5 program alarms: with the rendezvous radar switch in SLEW the executive 
   const lgc = fly('lgc');
   assert.equal(lgc.crew.events.alarms, undefined, 'the same flight without the stolen cycles has no alarm');
   assert.ok(lgc.t.touchdown);
+});
+
+// ---- found by the independent audit ----
+
+test('inputs: a step of no usable length is ignored instead of freezing the simulation', () => {
+  const sim = new LandingSim({ rope, padLoad });
+  sim.step(NaN);
+  sim.step(-1);
+  sim.step(Infinity);
+  const before = sim.missionTime;
+  sim.step(2);
+  assert.ok(Math.abs(sim.missionTime - before - 2) < 0.02, 'the clock still runs');
+});
+
+test('inputs: a throttle setting that is not a number means the idle stop, never NaN thrust', () => {
+  const sim = new LandingSim({ rope, padLoad });
+  sim.setManualThrottle(NaN);
+  assert.equal(sim.vehicle.manualThrottle, 0);
+});
+
+test('inputs: only the position SLEW of the rendezvous radar switch injects the fault', () => {
+  const sim = new LandingSim({ rope, padLoad });
+  for (const position of ['LGC', 'off', 'auto', undefined]) {
+    sim.setRendezvousRadarSwitch(position);
+    assert.equal(sim.rendezvousRadarSwitch, 'lgc', String(position));
+  }
+  sim.setRendezvousRadarSwitch('slew');
+  assert.equal(sim.rendezvousRadarSwitch, 'slew');
+});
+
+test('inputs: the rate-of-descent switch has to be released before it can click again', () => {
+  const sim = new LandingSim({ rope, padLoad });
+  sim.step(0.5);
+  assert.equal(sim.rodClick(+1), true);
+  sim.step(0.02);
+  assert.equal(sim.rodClick(+1), false, 'still closed 20 ms later');
+  assert.equal(sim.rodClick(0), false, 'no direction, no click');
+  sim.step(0.2);
+  assert.equal(sim.rodClick(-1), true);
+});
+
+test('view: the hover time left never goes below zero', () => {
+  const sim = new LandingSim({ rope, padLoad });
+  sim.vehicle.descentPropellant = 0;
+  assert.equal(sim.view().fuelSeconds, 0);
 });

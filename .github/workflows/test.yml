@@ -25,3 +25,7 @@ jobs:
           git diff --exit-code -- roms
       - name: Unit-Tests
         run: npm test
+      - name: Handlandung in P66 und Programmalarme mit der Originalsoftware
+        run: node --test tests/landing-sim.test.mjs
+        env:
+          LANDING_FULL: '1'

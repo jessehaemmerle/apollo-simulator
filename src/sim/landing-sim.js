@@ -175,6 +175,7 @@ export class LandingSim {
    * Any dt is safe: a large one simply runs longer.
    */
   step(dt) {
+    if (!(dt > 0) || !Number.isFinite(dt)) return;   // NaN would poison the cycle count for good
     this.cycleDebt += dt * MCT_PER_SECOND;
     const agc = this.agc;
     let cycles = Math.floor(this.cycleDebt);
@@ -352,7 +353,7 @@ export class LandingSim {
 
   /** Thrust/translation controller in throttle mode: 0 is the 10 % stop, 1 is full thrust. */
   setManualThrottle(fraction) {
-    this.vehicle.manualThrottle = Math.max(0, Math.min(1, fraction));
+    this.vehicle.manualThrottle = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
   }
 
   /**
@@ -360,9 +361,12 @@ export class LandingSim {
    * -1 speeds it up. With MODE CONTROL in attitude hold the first click selects program 66.
    */
   rodClick(direction) {
+    // The switch is spring-loaded: it has to come back to centre before it can click again.
+    if (!direction || this.agc.cycleCounter < (this.rodReleaseAt ?? 0) + ROD_CLICK_CYCLES) return false;
     this.agc.writeInput(0o16, direction > 0 ? CH16_DESCENT_PLUS : CH16_DESCENT_MINUS);
     this.agc.interruptRequests[RUPT.KEY2] = 1;
     this.rodReleaseAt = this.agc.cycleCounter + ROD_CLICK_CYCLES;
+    return true;
   }
 
   /**
@@ -387,7 +391,7 @@ export class LandingSim {
    * Only that load is modelled; the radar itself and its "RR auto" discrete are left as saved.
    */
   setRendezvousRadarSwitch(position) {
-    this.rendezvousRadarSwitch = position;
+    this.rendezvousRadarSwitch = position === 'slew' ? 'slew' : 'lgc';
   }
 
   /** The engine STOP pushbutton (it latches: true stops the engine, false releases the button). */
@@ -489,7 +493,7 @@ export class LandingSim {
       pitchDeg: t.pitchDeg,
       throttle: t.thrust / DPS_RATED_N,
       fuelPct: t.fuelPct,
-      fuelSeconds: vehicle.descentPropellant / hoverFlow - 20,
+      fuelSeconds: Math.max(0, vehicle.descentPropellant / hoverFlow - 20),
       rodRate: 0,
       manual: t.program === 66 || t.program === 67,
       autopilot: false,

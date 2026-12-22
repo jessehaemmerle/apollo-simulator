@@ -444,7 +444,7 @@ export const PROCEDURES = Object.freeze([
       { keys: 'V37E68E', see: 'Programm 68 bestätigt die Landung. Nach etwa einer halben Minute blinkt Verb 06 Noun 43: Breite, Länge und Höhe des Landeplatzes.' },
       { keys: 'P', see: 'PRO schließt Programm 68 ab.' },
     ],
-    note: 'Steht der Schalter Rendezvous-Radar auf SLEW wie am 20. Juli 1969, stiehlt das Radar dem Rechner Rechenzeit, und die Alarme 1201 und 1202 entstehen von selbst. Lies sie mit Verb 05 Noun 09 ab und quittiere mit RSET; KEY REL bringt die Flugführung zurück auf die Anzeige.' },
+    note: 'Steht der Schalter Rendezvous-Radar auf SLEW wie am 20. Juli 1969, speist die Simulation die Zählimpulse des falsch geschalteten Radars ein. Sie kosten den Rechner rund 15 % seiner Zeit, und er meldet die Alarme 1201 und 1202 dann selbst; wann und wie oft, hängt empfindlich von dieser Last ab. Lies sie mit Verb 05 Noun 09 ab und quittiere mit RSET; KEY REL bringt die Flugführung zurück auf die Anzeige.' },
 ]);
 
 const MODE_LABEL = { both: 'Geht im Missionsablauf und in der Originalsoftware', live: 'Braucht die Originalsoftware', mission: 'Gehört in den Missionsablauf', landing: 'Gehört in den Modus „Echte Landung“' };
