@@ -8,6 +8,7 @@
   <meta name="description" content="Die Apollo-11-Mission zum Nachspielen: mit der originalen Flugsoftware im emulierten Bordcomputer, dem DSKY im Originallayout und einem spielbaren Landeanflug.">
   <link rel="preload" href="fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/manual.css">
 </head>
 <body>
   <header class="bar">
@@ -17,10 +18,13 @@
       <span class="clock__get" id="get">000:00:00</span>
       <span class="clock__utc" id="utc"></span>
     </div>
-    <div class="transport" role="group" aria-label="Zeitsteuerung">
-      <button type="button" class="btn" id="pause">Pause</button>
-      <div class="rates" role="group" aria-label="Zeitraffer" id="rates"></div>
-      <button type="button" class="btn" id="skip">Zum nächsten Ereignis</button>
+    <div class="bar__tools">
+      <div class="transport" role="group" aria-label="Zeitsteuerung">
+        <button type="button" class="btn" id="pause">Pause</button>
+        <div class="rates" role="group" aria-label="Zeitraffer" id="rates"></div>
+        <button type="button" class="btn" id="skip">Zum nächsten Ereignis</button>
+      </div>
+      <button type="button" class="btn" id="manual-open" aria-haspopup="dialog">Handbuch</button>
     </div>
   </header>
 
@@ -65,6 +69,17 @@
         <p class="console__craft" id="craft"></p>
       </div>
       <div id="dsky"></div>
+      <form class="cmd" id="cmd" novalidate>
+        <label for="cmd-input">Tastenfolge</label>
+        <div class="cmd__row">
+          <input type="text" id="cmd-input" placeholder="V16N36E" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"
+            enterkeyhint="send" aria-describedby="cmd-help cmd-error">
+          <button type="submit" class="btn">Senden</button>
+        </div>
+        <p class="cmd__error" id="cmd-error" role="alert" hidden></p>
+        <p class="cmd__status" id="cmd-status" role="status"></p>
+        <p class="cmd__help" id="cmd-help">Kurzform wie im Handbuch: V16N36E für VERB 16 NOUN 36 ENTR. Pfeil nach oben holt frühere Eingaben zurück.</p>
+      </form>
       <div class="plain" id="plain" aria-live="off"></div>
       <div class="console__keys">
         <label><input type="checkbox" id="shortcuts" checked> Computertastatur bedient das DSKY</label>
@@ -78,6 +93,29 @@
       <a href="https://github.com/chrislgarry/Apollo-11">chrislgarry/Apollo-11</a>. Kernspeicherabbilder und Emulator-Vorbild:
       <a href="https://github.com/virtualagc/virtualagc">Virtual AGC</a>. Die Flugbahn ist eine an den Missionsdaten verankerte Näherung.</p>
   </footer>
+
+  <dialog class="manual" id="manual" aria-labelledby="manual-title">
+    <div class="manual__sheet">
+      <header class="manual__top">
+        <div>
+          <h2 id="manual-title" tabindex="-1">Handbuch</h2>
+          <p id="manual-sub"></p>
+        </div>
+        <div class="manual__craft" role="group" aria-label="Raumschiff">
+          <button type="button" id="manual-lm" aria-pressed="true">Eagle</button>
+          <button type="button" id="manual-cm" aria-pressed="false">Columbia</button>
+        </div>
+      </header>
+      <div class="manual__bar">
+        <label for="manual-q">Suchen</label>
+        <input type="search" id="manual-q" placeholder="Nummer oder Wort" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <button type="button" class="manual__close" id="manual-close">Schließen</button>
+        <p class="sr-only" id="manual-count" role="status"></p>
+      </div>
+      <nav class="manual__nav" aria-label="Abschnitte des Handbuchs"><ul id="manual-sections"></ul></nav>
+      <div class="manual__body" id="manual-body"></div>
+    </div>
+  </dialog>
 
   <script type="module" src="src/app.js"></script>
 </body>

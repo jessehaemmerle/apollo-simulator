@@ -38,6 +38,21 @@ Original-Listing.
 Unter dem DSKY steht jeweils im Wortlaut des Listings, was Verb, Noun und die drei
 Register bedeuten.
 
+**Handbuch.** Der Knopf „Handbuch“ öffnet das Nachschlagewerk zum DSKY des Raumschiffs, das
+gerade zu sehen ist: eine kurze Einführung in die Bedienung, Abläufe zum Selbertippen, dazu
+alle Verben, Nouns, Programme, Alarm-, Checklisten- und Optionscodes von Luminary 099 oder
+Comanche 055. Die Listen stammen aus dem Listing und stehen im englischen Wortlaut da; ein
+Suchfeld findet Nummern („1202“, „V37“, „N36“) und Wörter. Jede Tastenfolge im Handbuch hat
+einen Knopf „Eintippen“. Was das Handbuch über eine Tastenfolge sagt, prüfen die Tests an der
+Originalsoftware nach.
+
+**Tastenfolge.** In das Feld unter dem DSKY schreibst du selbst, was getippt werden soll:
+`V16N36E` oder ausgeschrieben `VERB 16 NOUN 36 ENTR`. Es gelten V, N, E, P (PRO), C (CLR),
+R (RSET), K (KEY REL), die Ziffern, `+` und `-`; Groß- und Kleinschreibung und Leerzeichen
+sind egal. Pfeil nach oben holt frühere Eingaben zurück. Im Missionsablauf kennt das DSKY nur
+die Anzeigen der aktuellen Flugphase und antwortet sonst mit OPR ERR; in der Originalsoftware
+geht alles.
+
 ## Was echt ist und was nicht
 
 | | |
@@ -61,7 +76,8 @@ src/dsky/                   DSKY als Bauteil der Seite
 src/mission/                Zeitleiste, Bahnmodell, Abstieg, Missions-DSKY, Ablaufsteuerung
 src/viz/                    Szenen (Canvas)
 src/lab.js, src/app.js      Originalsoftware-Modus und Verdrahtung
-roms/                       Speicherabbilder, Symboltabellen, Verb- und Noun-Listen (erzeugt)
+src/manual.js, css/manual.css   Handbuch und Tastenfolge-Feld
+roms/                       Speicherabbilder, Symboltabellen, Listen aus den Listings (erzeugt)
 tools/                      Erzeuger für roms/, lokaler Server
 third_party/Apollo-11/      Quelltext der Flugsoftware (gemeinfrei), Stand d2474c7
 third_party/virtualagc/     Oktal-Abschriften der Kernspeicher (gemeinfrei)
@@ -70,7 +86,7 @@ third_party/virtualagc/     Oktal-Abschriften der Kernspeicher (gemeinfrei)
 ## Tests
 
 ```bash
-npm test             # Emulator, Flugsoftware, Missionsmodell, Abstieg, DSKY
+npm test             # Emulator, Flugsoftware, Missionsmodell, Abstieg, DSKY, Handbuch
 npm run test:e2e     # Rauchtest im Browser (braucht Playwright mit Chromium)
 ```
 
@@ -79,7 +95,7 @@ Die Dateien unter `roms/` lassen sich neu erzeugen:
 ```bash
 node tools/build-ropes.mjs       # Speicherabbilder, mit Prüfsummenkontrolle
 node tools/build-symbols.mjs     # Symboltabellen, mit Abgleich gegen die Speicherabbilder
-node tools/build-reference.mjs   # Verb- und Noun-Listen aus den Listings
+node tools/build-reference.mjs   # Verben, Nouns, Alarm-, Checklisten- und Optionscodes, wählbare Programme
 ```
 
 Für Hosting-Dienste, die die rund 170 einzelnen `.agc`-Dateien nicht ausliefern, packt

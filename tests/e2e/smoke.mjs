@@ -73,8 +73,67 @@ try {
   await page.locator('#lab-busy li').first().waitFor();
   console.log('ok  switched to the other computer');
 
+  // 3c. The handbook: opened for the computer on the page, searched, and a sequence typed from it.
+  const handbook = page.getByRole('button', { name: 'Handbuch' });
+  await handbook.click();
+  const manual = page.getByRole('dialog', { name: 'Handbuch' });
+  await manual.waitFor();
+  assert.equal(await manual.getByRole('button', { name: 'Eagle' }).getAttribute('aria-pressed'), 'true', 'the handbook opens for the computer that is shown');
+  assert.equal(await manual.locator('#manual-sections button').count(), 8);
+  await manual.getByLabel('Suchen').fill('1202');
+  await manual.locator('#manual-count').filter({ hasText: /^\d+ Treffer für „1202“/ }).waitFor();
+  assert.match(await manual.locator('.manual__group').first().textContent(), /01202\s*EXECUTIVE OVERFLOW - NO CORE SETS/, 'the alarm itself is the first hit');
+  assert.ok(await manual.locator('mark').count() > 0, 'hits are marked');
+  await page.keyboard.press('v');   // typed into the search field, not on the DSKY behind the handbook
+  assert.equal(await manual.getByLabel('Suchen').inputValue(), '1202v');
+  await manual.getByLabel('Suchen').fill('1202');
+  await manual.locator('.proc').filter({ hasText: 'Alarmcodes lesen und löschen' }).getByRole('button', { name: /^Eintippen/ }).first().click();
+  await manual.waitFor({ state: 'hidden' });
+  await waitForDisplay(page, /Verb 05, Noun 09\. Register 1 \u242301107/);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'manual-open', 'the focus is back on the button that opened the handbook');
+  await handbook.click();
+  await manual.waitFor();
+  assert.equal(await manual.getByLabel('Suchen').inputValue(), '1202', 'the handbook is where it was left');
+  // A key pressed on a button of the handbook is not a key of the DSKY behind it.
+  await manual.getByRole('button', { name: 'Eagle' }).focus();
+  await page.keyboard.press('v');
+  await page.waitForTimeout(400);
+  assert.match(await display(page), /Verb 05, Noun 09/, 'the DSKY shortcuts work through the open handbook');
+  await page.keyboard.press('Escape');
+  await manual.waitFor({ state: 'hidden' });
+  console.log('ok  handbook: search, type a sequence from it, close');
+
+  // 3d. The command line: a mistake is named, a sequence is typed, the history comes back.
+  const line = page.getByLabel('Tastenfolge');
+  await line.fill('V35X');
+  await page.getByRole('button', { name: 'Senden' }).click();
+  await page.locator('#cmd-error').filter({ hasText: '„X“ in „V35X“' }).waitFor();
+  await line.fill('verb 35 entr');
+  await line.press('Enter');
+  await waitForDisplay(page, /Programm 88, Verb 88, Noun 88/);
+  assert.equal(await page.locator('#cmd-error').isHidden(), true);
+  assert.equal(await line.inputValue(), '');
+  await page.waitForTimeout(1500);   // OPR ERR flashes during the lamp test, which is not an operator error
+  assert.equal(await page.locator('#cmd-status').textContent(), 'Getippt: VERB 3 5 ENTR');
+  await line.press('ArrowUp');
+  assert.equal(await line.inputValue(), 'V35E');
+  await line.press('ArrowUp');
+  assert.equal(await line.inputValue(), 'V05N09E', 'what the handbook typed is in the history too');
+  await line.press('ArrowDown');
+  await line.press('ArrowDown');
+  assert.equal(await line.inputValue(), '');
+  console.log('ok  command line types on the flight software');
+
   // 4. The landing: jump to the decision, let Armstrong fly, arrive on the surface.
   await page.getByRole('button', { name: 'Missionsablauf' }).click();
+  // 4a. In the mission replay the DSKY knows only the flight plan: the command line says so.
+  await line.fill('V98E');
+  await line.press('Enter');
+  await page.locator('#cmd-status').filter({ hasText: 'Im Missionsablauf kennt das DSKY nur die Anzeigen der aktuellen Flugphase' }).waitFor();
+  await line.fill('R');
+  await line.press('Enter');
+  await page.locator('#cmd-status').filter({ hasText: 'Getippt: RSET' }).waitFor();
+  console.log('ok  command line explains OPR ERR in the mission replay');
   // Chosen well before the clock stops for the decision, which is the harder case for the autopilot.
   await page.evaluate(() => window.apollo.mission.jumpTo(102 * 3600 + 33 * 60 + 5 + 545));
   await page.getByRole('button', { name: 'Armstrong fliegen lassen' }).click({ timeout: 15000 });
@@ -98,6 +157,20 @@ try {
   assert.ok(overflow <= 1, `page is ${overflow}px wider than the screen`);
   const key = await page.locator('.key[data-key="5"]').boundingBox();
   assert.ok(key.width >= 40 && key.height >= 40, `key is ${key.width}x${key.height}`);
+  await page.getByRole('button', { name: 'Handbuch' }).click();
+  await page.getByRole('dialog', { name: 'Handbuch' }).waitFor();
+  assert.equal(await page.getByLabel('Suchen').inputValue(), '1202', 'the handbook is where it was left');
+  await page.getByLabel('Suchen').fill('');
+  await page.locator('#manual-sections [data-section="nouns"]').click();
+  const sheet = await page.evaluate(() => {
+    const el = document.querySelector('.manual__sheet');
+    return { sideways: el.scrollWidth - el.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth };
+  });
+  assert.deepEqual(sheet, { sideways: 0, page: 0 }, 'the handbook scrolls sideways');
+  await page.locator('#manual-sections [data-section="procedures"]').click();
+  const type = await page.locator('.mkeys__type').first().boundingBox();
+  assert.ok(type.height >= 40 && type.width >= 40, `"Eintippen" is ${type.width}x${type.height}`);
+  await page.getByRole('button', { name: 'Schließen' }).click();
   console.log('ok  phone layout');
 
   assert.deepEqual(errors, [], 'console errors');

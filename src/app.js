@@ -8,6 +8,7 @@ import { stateAt } from './mission/model.js';
 import { createDsky } from './dsky/dsky-view.js';
 import { keyNames } from './agc/keys.js';
 import { Lab, PROGRAMS, EXERCISES } from './lab.js';
+import { initManual } from './manual.js';
 
 const $ = (id) => document.getElementById(id);
 const de = (n, digits = 0) => n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -543,6 +544,15 @@ for (const who of ['LM', 'CM']) {
   fetch(`roms/${PROGRAMS[who].name}.reference.json`).then((r) => r.json()).then((ref) => { reference[who] = ref; plainSignature = ''; })
     .catch((error) => console.error('Die Verb- und Noun-Liste konnte nicht geladen werden.', error));
 }
+
+// ---- handbook and command line (src/manual.js) ---------------------------------------
+initManual({
+  typeKeys: (shorthand) => typeKeys(shorthand),
+  craft,
+  source: () => source,
+  reference: (who) => reference[who],
+  snapshot: () => (source === 'live' && lab.computers[liveCraft] ? lab.computers[liveCraft].dsky.snapshot() : mission.dsky.snapshot()),
+});
 
 // For the end-to-end test and for the curious at the console.
 window.apollo = { mission, lab, get source() { return source; }, setSource };
