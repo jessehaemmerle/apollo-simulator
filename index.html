@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Apollo 11 – Missionssimulator</title>
+  <meta name="claude:search" content="Ein Simulator der Apollo-11-Mission zum Nachspielen im Browser. Man verfolgt den Flug vom Start bis zur Wasserung, tippt die Tastenfolgen der Crew auf dem DSKY des Bordcomputers ein und landet die Mondfähre von Hand. Graue Instrumententafel mit schwarzem Sichtfenster und grüner Sieben-Segment-Anzeige. Auch: Apollo Guidance Computer, AGC-Emulator, Mondlandung, Luminary, Comanche.">
+  <meta name="description" content="Die Apollo-11-Mission zum Nachspielen: mit der originalen Flugsoftware im emulierten Bordcomputer, dem DSKY im Originallayout und einem spielbaren Landeanflug.">
+  <link rel="preload" href="fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/manual.css">
+</head>
+<body>
+  <header class="bar">
+    <h1 class="bar__title">Apollo 11 <span>Missionssimulator</span></h1>
+    <div class="clock" role="group" aria-label="Missionszeit">
+      <span class="clock__caption">Zeit seit dem Start</span>
+      <span class="clock__get" id="get">000:00:00</span>
+      <span class="clock__utc" id="utc"></span>
+    </div>
+    <div class="bar__tools">
+      <div class="transport" role="group" aria-label="Zeitsteuerung">
+        <button type="button" class="btn" id="pause">Pause</button>
+        <div class="rates" role="group" aria-label="Zeitraffer" id="rates"></div>
+        <button type="button" class="btn" id="skip">Zum nächsten Ereignis</button>
+      </div>
+      <button type="button" class="btn" id="manual-open" aria-haspopup="dialog">Handbuch</button>
+    </div>
+  </header>
+
+  <nav class="timeline" aria-label="Flugphasen">
+    <ol class="timeline__phases" id="phases"></ol>
+  </nav>
+
+  <main class="deck">
+    <section class="window" aria-labelledby="phase-title">
+      <div class="window__head">
+        <h2 id="phase-title"></h2>
+        <p id="phase-summary"></p>
+      </div>
+      <div class="window__glass">
+        <canvas id="scene" role="img" aria-label="Visualisierung der Flugphase"></canvas>
+        <p class="window__hold" id="hold" role="status" hidden>Die Uhr hält an. Der nächste Schritt liegt bei dir.</p>
+      </div>
+      <dl class="readouts" id="readouts"></dl>
+      <article class="card card--step window__cue" id="landing-cue" aria-live="polite" hidden></article>
+      <div class="cockpit" id="cockpit" hidden></div>
+      <div class="flight" id="flight" hidden>
+        <p class="flight__hint" id="flight-hint"></p>
+        <div class="flight__pad" role="group" aria-label="Handsteuerung">
+          <button type="button" class="btn" data-fly="rod+">Langsamer sinken</button>
+          <button type="button" class="btn" data-fly="rod-">Schneller sinken</button>
+          <button type="button" class="btn" data-fly="pitch-">Nach vorn neigen</button>
+          <button type="button" class="btn" data-fly="pitch+">Zurück neigen</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="cards" aria-label="Flugplan">
+      <article class="card card--step" id="step" hidden></article>
+      <article class="card card--event" id="event" aria-live="polite"></article>
+      <article class="card card--lab" id="lab" hidden></article>
+    </section>
+
+    <aside class="console" aria-label="Bordcomputer">
+      <div class="console__head">
+        <div class="switch" role="group" aria-label="Wer steuert das DSKY?">
+          <button type="button" id="src-mission" aria-pressed="true">Missionsablauf</button>
+          <button type="button" id="src-live" aria-pressed="false">Originalsoftware</button>
+          <button type="button" id="src-landing" aria-pressed="false">Echte Landung</button>
+        </div>
+        <p class="console__craft" id="craft"></p>
+      </div>
+      <div id="dsky"></div>
+      <form class="cmd" id="cmd" novalidate>
+        <label for="cmd-input">Tastenfolge</label>
+        <div class="cmd__row">
+          <input type="text" id="cmd-input" placeholder="V16N36E" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"
+            enterkeyhint="send" aria-describedby="cmd-help cmd-error">
+          <button type="submit" class="btn">Senden</button>
+        </div>
+        <p class="cmd__error" id="cmd-error" role="alert" hidden></p>
+        <p class="cmd__status" id="cmd-status" role="status"></p>
+        <p class="cmd__help" id="cmd-help">Kurzform wie im Handbuch: V16N36E für VERB 16 NOUN 36 ENTR. Pfeil nach oben holt frühere Eingaben zurück.</p>
+      </form>
+      <div class="plain" id="plain" aria-live="off"></div>
+      <div class="console__keys">
+        <label><input type="checkbox" id="shortcuts" checked> Computertastatur bedient das DSKY</label>
+        <p>Ziffern, <kbd>V</kbd> Verb, <kbd>N</kbd> Noun, <kbd>Enter</kbd> ENTR, <kbd>P</kbd> PRO, <kbd>C</kbd> CLR, <kbd>R</kbd> RSET, <kbd>K</kbd> KEY REL.</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="credits">
+    <p>Flugsoftware: Luminary 099 und Comanche 055, MIT Instrumentation Laboratory, 1969 (gemeinfrei), Quelltext aus
+      <a href="https://github.com/chrislgarry/Apollo-11">chrislgarry/Apollo-11</a>. Kernspeicherabbilder und Emulator-Vorbild:
+      <a href="https://github.com/virtualagc/virtualagc">Virtual AGC</a>. Die Flugbahn ist eine an den Missionsdaten verankerte Näherung.</p>
+  </footer>
+
+  <dialog class="manual" id="manual" aria-labelledby="manual-title">
+    <div class="manual__sheet">
+      <header class="manual__top">
+        <div>
+          <h2 id="manual-title" tabindex="-1">Handbuch</h2>
+          <p id="manual-sub"></p>
+        </div>
+        <div class="manual__craft" role="group" aria-label="Raumschiff">
+          <button type="button" id="manual-lm" aria-pressed="true">Eagle</button>
+          <button type="button" id="manual-cm" aria-pressed="false">Columbia</button>
+        </div>
+      </header>
+      <div class="manual__bar">
+        <label for="manual-q">Suchen</label>
+        <input type="search" id="manual-q" placeholder="Nummer oder Wort" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <button type="button" class="manual__close" id="manual-close">Schließen</button>
+        <p class="sr-only" id="manual-count" role="status"></p>
+      </div>
+      <nav class="manual__nav" aria-label="Abschnitte des Handbuchs"><ul id="manual-sections"></ul></nav>
+      <div class="manual__body" id="manual-body"></div>
+    </div>
+  </dialog>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

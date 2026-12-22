@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Szenen-Vorschau</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; background: #1b1d1e; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+// Throwaway preview of one frame of one scene.
+//   ?scene=ascent|earthOrbit|cislunar|lunarOrbit|descent|surface|entry
+//   &t=<GET seconds>   or  &get=hhh:mm:ss
+//   &w=900&h=560       CSS pixels of the canvas
+//   &rm=1              reduced motion
+//   &play=<rate>       animate, mission seconds per real second
+// descent only, to fake a DescentState (all optional):
+//   &dh=<m> &dx=<m> &dp=<pitch deg> &dprog=63|64|66|68 &dout=landed|damaged|crashed
+//   &dthr=<0..1> &dman=1 &ddust=1
+import { drawScene } from '../src/viz/scenes.js';
+import { stateAt } from '../src/mission/model.js';
+import { phaseAt, T } from '../src/mission/timeline.js';
+
+const q = new URLSearchParams(location.search);
+const num = (key, fallback) => (q.has(key) && q.get(key) !== '' && Number.isFinite(Number(q.get(key))) ? Number(q.get(key)) : fallback);
+let t = num('t', 0);
+if (q.has('get')) {
+  const [h, m = 0, s = 0] = q.get('get').split(':').map(Number);
+  t = h * 3600 + m * 60 + s;
+}
+const scene = q.get('scene') || phaseAt(t).scene;
+const width = num('w', 900), height = num('h', 560);
+const reducedMotion = q.get('rm') === '1';
+
+const canvas = document.getElementById('c');
+const ratio = window.devicePixelRatio || 1;
+canvas.width = Math.round(width * ratio);
+canvas.height = Math.round(height * ratio);
+canvas.style.width = `${width}px`;
+canvas.style.height = `${height}px`;
+const ctx = canvas.getContext('2d');
+
+function descentState(now) {
+  if (scene !== 'descent' || !['dh', 'dx', 'dp', 'dprog', 'dout'].some((k) => q.has(k))) return null;
+  const h = num('dh', 150);
+  return {
+    t: now - T.PDI,
+    prog: q.get('dprog') || '66',
+    x: num('dx', -300),
+    h,
+    vx: 20,
+    vz: -2,
+    pitchDeg: num('dp', 8),
+    throttle: num('dthr', q.get('dout') ? 0 : 0.5),
+    fuelPct: 20,
+    manual: q.has('dman') ? q.get('dman') === '1' : (q.get('dprog') || '66') === '66',
+    outcome: q.get('dout') || null,
+    dust: q.has('ddust') ? q.get('ddust') === '1' : h > 0 && h < 30,
+  };
+}
+
+function frame(now) {
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  drawScene(ctx, { width, height }, { scene, t: now, state: stateAt(now), descent: descentState(now), reducedMotion });
+}
+
+await (document.fonts?.load('500 12px Jost').catch(() => {}));
+const rate = num('play', 0);
+if (rate) {
+  const start = performance.now();
+  const tick = (ms) => { frame(t + ((ms - start) / 1000) * rate); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+} else {
+  frame(t);
+}
+document.title = `${scene} t=${t}`;
+window.__drawn = true;
+</script>
+</body>
+</html>
