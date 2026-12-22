@@ -179,16 +179,28 @@ button { font: inherit; color: inherit; }
 .readouts .is-warning dd { color: var(--amber); }
 
 .flight { margin-top: 0.75rem; display: grid; gap: 0.5rem; }
+
+/* ---- cue card and cockpit switches of the closed-loop landing ---- */
+.window__cue { margin-top: 0.75rem; }
+.cockpit { margin-top: 0.75rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.75rem 1.25rem; }
+.cockpit__group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.cockpit__label { flex: 0 0 100%; font-size: var(--step--1); color: var(--engraved-dim); }
+.cockpit__note { flex: 0 0 100%; font-size: var(--step--1); color: var(--engraved-dim); max-width: 44ch; }
+.cockpit .btn { touch-action: manipulation; }
+.cockpit .btn[aria-pressed="true"] { background: var(--engraved); color: var(--ink); }
+.cockpit [data-stick] { touch-action: none; min-width: 4.5rem; }
 .flight__pad { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .flight__pad .btn { flex: 1 1 9rem; min-height: 3rem; touch-action: manipulation; }
 
 /* ---- console: DSKY and its explanation ---- */
 .console { display: grid; gap: 0.75rem; justify-items: center; }
 .console__head { display: grid; gap: 0.4rem; width: 100%; }
-.switch { display: grid; grid-template-columns: 1fr 1fr; }
+.switch { display: grid; grid-template-columns: repeat(3, auto); }
 .switch button { border-radius: 0; }
 .switch button:first-child { border-radius: 4px 0 0 4px; }
-.switch button:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
+.switch button + button { margin-left: -1px; }
+.switch button:last-child { border-radius: 0 4px 4px 0; }
+.switch button { padding-inline: 0.5rem; }
 .console__craft { font-size: var(--step--1); color: var(--engraved-dim); min-height: 2.4em; }
 .console__keys { width: 100%; font-size: var(--step--1); color: var(--engraved-dim); display: grid; gap: 0.3rem; }
 .console__keys label { display: flex; align-items: center; gap: 0.5rem; color: var(--engraved); min-height: 1.75rem; }

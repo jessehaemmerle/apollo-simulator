@@ -429,10 +429,25 @@ export const PROCEDURES = Object.freeze([
       { keys: 'RK', see: 'Houston: „We’re go on that alarm.“ RSET löscht die Lampe, KEY REL bringt die Flugführung zurück auf die Anzeige.', expect: { noun: /^6[34]$/, lamps: { prog: false } } },
       { keys: 'V37E68E', see: 'Nach dem Aufsetzen: P68 bestätigt die Landung und zeigt, wo Eagle steht.', expect: { prog: '68' } },
     ],
-    note: 'Im Flug fragte Luminary in P63 noch mehr, als der Missionsablauf zeigt. Nach Noun 61 blinkte Verb 50 Noun 25 mit dem Checklisten-Code 00014: PRO hätte die Plattform fein ausgerichtet, ENTR übersprang das. Stand die Radarantenne falsch, folgte der Code 00500. In der Originalsoftware beginnt P63 erst, wenn Trägheitsplattform, Radar und Triebwerk angeschlossen sind; sonst antwortet Luminary mit einem Alarm.' },
+    note: 'Im Flug fragte Luminary in P63 noch mehr, als der Missionsablauf zeigt. Nach Noun 61 blinkte Verb 50 Noun 25 mit dem Checklisten-Code 00014: PRO hätte die Plattform fein ausgerichtet, ENTR übersprang das. Stand die Radarantenne falsch, folgte der Code 00500. Die Originalsoftware allein, ohne angeschlossene Geräte, antwortet auf V37E63E mit einem Alarm. Im Modus „Echte Landung“ sind Trägheitsplattform, Radar und Triebwerk simuliert, und Luminary fliegt wirklich: siehe den nächsten Ablauf.' },
+  { id: 'real-landing', title: 'Die echte Landung: Luminary fliegt selbst', mode: 'landing', crafts: ['LM'],
+    intro: 'Wähle über dem DSKY „Echte Landung“. Der Bordcomputer startet mit Eagles Speicherstand 15 Minuten vor der Zündung; Programm 63 läuft schon. Was du siehst, rechnet die Originalsoftware aus den simulierten Messwerten von Trägheitsplattform und Landeradar.',
+    steps: [
+      { hold: 'Stelle den Schalter PGNS mode control auf AUTO.', see: 'Der Autopilot des Rechners darf jetzt die Steuerdüsen benutzen.' },
+      { keys: 'P', see: 'Verb 50 Noun 18 blinkt mit den drei Winkeln der Brennlage. PRO lässt den Rechner die Fähre dorthin drehen.' },
+      { keys: 'E', see: 'Verb 50 Noun 18 blinkt wieder: Die Lage ist erreicht. Nach ENTR rechnet der Rechner gut eine Minute lang (COMP ACTY), dann zählt Noun 62 die Zeit bis zur Zündung herunter.' },
+      { hold: 'Schalte das Abstiegstriebwerk scharf: Descent engine ARM.', see: 'Ohne diesen Schalter kann der Rechner nicht zünden.' },
+      { keys: 'P', see: '35 Sekunden vor der Zündung wird die Anzeige dunkel, 7,5 Sekunden vorher feuern vier Steuerdüsen, 5 Sekunden vorher blinkt Verb 99. PRO gibt das Triebwerk frei. Nach der Zündung zeigt Noun 63 Geschwindigkeit, Sinkrate und Höhe.' },
+      { keys: 'V57E', see: 'Knapp sechs Minuten nach der Zündung erlöschen ALT und VEL: Das Landeradar hat den Boden erfasst. Erst Verb 57 erlaubt dem Rechner, die Radardaten zu verwenden.' },
+      { hold: 'Zum Selbstfliegen in Programm 64: ATT HOLD, dann ein Klick am Sinkratenschalter.', see: 'PROG zeigt 66. Der Rechner hält nur noch die Sinkrate, die Lage steuerst du mit dem Knüppel (Pfeiltasten). Lässt du AUTO stehen, landet Programm 65 selbst.' },
+      { hold: 'Nach dem Aufsetzen: Descent engine STOP.', see: 'Das Triebwerk ist aus, die Zündkreise sind gesichert.' },
+      { keys: 'V37E68E', see: 'Programm 68 bestätigt die Landung. Nach etwa einer halben Minute blinkt Verb 06 Noun 43: Breite, Länge und Höhe des Landeplatzes.' },
+      { keys: 'P', see: 'PRO schließt Programm 68 ab.' },
+    ],
+    note: 'Steht der Schalter Rendezvous-Radar auf SLEW wie am 20. Juli 1969, stiehlt das Radar dem Rechner Rechenzeit, und die Alarme 1201 und 1202 entstehen von selbst. Lies sie mit Verb 05 Noun 09 ab und quittiere mit RSET; KEY REL bringt die Flugführung zurück auf die Anzeige.' },
 ]);
 
-const MODE_LABEL = { both: 'Geht im Missionsablauf und in der Originalsoftware', live: 'Braucht die Originalsoftware', mission: 'Gehört in den Missionsablauf' };
+const MODE_LABEL = { both: 'Geht im Missionsablauf und in der Originalsoftware', live: 'Braucht die Originalsoftware', mission: 'Gehört in den Missionsablauf', landing: 'Gehört in den Modus „Echte Landung“' };
 
 // ---- sections ----------------------------------------------------------------------------
 

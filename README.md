@@ -35,6 +35,14 @@ Alarmcodes, Selbsttest und Speicher-Prüfsummen laufen durch den Code von 1969. 
 steht, in welcher Routine der Rechner gerade arbeitet – mit der passenden Stelle aus dem
 Original-Listing.
 
+**Echte Landung.** Hier fliegt die Originalsoftware selbst. Trägheitsplattform, Landeradar,
+Abstiegstriebwerk und Steuerdüsen sind simuliert und an den emulierten Bordcomputer
+angeschlossen; er startet mit Eagles Speicherstand 15 Minuten vor der Zündung. Du bist die Crew:
+`PRO` auf die blinkenden Anzeigen, Triebwerk scharf schalten, `VERB 57 ENTR` für das Landeradar.
+Bleibt der Schalter auf AUTO, landet Programm 65; mit ATT HOLD und einem Klick am
+Sinkratenschalter fliegst du in Programm 66 selbst. Steht der Rendezvous-Radar-Schalter auf
+SLEW wie 1969, entstehen die Alarme 1201 und 1202 von selbst.
+
 Unter dem DSKY steht jeweils im Wortlaut des Listings, was Verb, Noun und die drei
 Register bedeuten.
 
@@ -62,10 +70,10 @@ geht alles.
 | Quelltext und Speicherabbild | Passen zusammen: Aus den Quelltexten berechnete Adressen stimmen in 18 735 (Luminary) und 16 241 (Comanche) geprüften Befehlen ohne Abweichung mit dem Speicherabbild überein. |
 | DSKY im Modus „Missionsablauf“ | Nachgebildet. Die Tastenlogik folgt dem Original, die Zahlen kommen aus dem Missionsmodell. Verb-Noun-Kombinationen und Skalierungen sind dem Listing entnommen. |
 | Flugbahn | Näherung aus Kepler-Bahnen, verankert an den Zeiten des Missionsberichts. Die Anziehung des Mondes auf dem Hin- und Rückweg ist nicht modelliert. |
-| Landeanflug | Bremsphase und Anflug folgen einem Referenzprofil aus den Ansagen der Crew. Ab Programm 66 wird physikalisch gerechnet (Mondschwerkraft, Schub, Treibstoff). |
-
-Den Landeanflug fliegt hier nicht die Originalsoftware: Dafür müssten Trägheitsplattform,
-Landeradar, Triebwerk und die Startwerte des Speichers mitsimuliert werden.
+| Landeanflug im Modus „Missionsablauf“ | Bremsphase und Anflug folgen einem Referenzprofil aus den Ansagen der Crew. Ab Programm 66 wird physikalisch gerechnet (Mondschwerkraft, Schub, Treibstoff). |
+| Modus „Echte Landung“: der Rechner | Echt. Luminary 099 navigiert, führt und regelt selbst. Nach dem Laden des Speicherstands wirkt die Simulation nur über Kanäle, Zählimpulse, Unterbrechungen und Tasten auf ihn. |
+| Modus „Echte Landung“: die Geräte | Simuliert und vereinfacht: Mond als glatte Kugel mit Punktmassen-Schwerkraft, ideales Landeradar ohne Aussetzer, Triebwerk mit linearem Schub, ideale Steuerdüsen, starres Aufsetzen ohne Federbeine. Das Geröllfeld am Westkrater existiert nur in der Zeichnung und im Urteil über die Landung. |
+| Startzustand der echten Landung | Speicherstand von Eagle 15 Minuten vor der Zündung aus einem Szenario des [NASSP](https://github.com/orbiternassp/NASSP)-Projekts, also aus einer simulierten Mission, nicht vom Flug 1969. Zündzeit, Drosselzeitpunkt und Landeort weichen deshalb etwas vom historischen Flug ab. |
 
 ## Aufbau
 
@@ -75,18 +83,22 @@ src/agc/                    Emulator, Speicherabbild-Lader, DSKY-Dekoder (ohne D
 src/dsky/                   DSKY als Bauteil der Seite
 src/mission/                Zeitleiste, Bahnmodell, Abstieg, Missions-DSKY, Ablaufsteuerung
 src/viz/                    Szenen (Canvas)
+src/sim/                    Trägheitsplattform, Landeradar, Triebwerk, Steuerdüsen, Fahrzeug (ohne DOM)
+src/landing-ui.js           Cockpit und Hinweiskarte der echten Landung
 src/lab.js, src/app.js      Originalsoftware-Modus und Verdrahtung
 src/manual.js, css/manual.css   Handbuch und Tastenfolge-Feld
 roms/                       Speicherabbilder, Symboltabellen, Listen aus den Listings (erzeugt)
 tools/                      Erzeuger für roms/, lokaler Server
 third_party/Apollo-11/      Quelltext der Flugsoftware (gemeinfrei), Stand d2474c7
 third_party/virtualagc/     Oktal-Abschriften der Kernspeicher (gemeinfrei)
+third_party/nassp/          Eagles Rechner- und Fahrzeugzustand vor der Zündung (GPL-2.0)
 ```
 
 ## Tests
 
 ```bash
-npm test             # Emulator, Flugsoftware, Missionsmodell, Abstieg, DSKY, Handbuch
+npm test             # Emulator, Flugsoftware, Missionsmodell, Abstieg, DSKY, Handbuch, echte Landung
+LANDING_FULL=1 node --test tests/landing-sim.test.mjs   # dazu: Handlandung in P66 und die Alarme (1 Minute)
 npm run test:e2e     # Rauchtest im Browser (braucht Playwright mit Chromium)
 ```
 
@@ -96,6 +108,7 @@ Die Dateien unter `roms/` lassen sich neu erzeugen:
 node tools/build-ropes.mjs       # Speicherabbilder, mit Prüfsummenkontrolle
 node tools/build-symbols.mjs     # Symboltabellen, mit Abgleich gegen die Speicherabbilder
 node tools/build-reference.mjs   # Verben, Nouns, Alarm-, Checklisten- und Optionscodes, wählbare Programme
+node tools/build-padload.mjs     # Startzustand der echten Landung aus dem NASSP-Szenario
 ```
 
 Für Hosting-Dienste, die die rund 170 einzelnen `.agc`-Dateien nicht ausliefern, packt
@@ -115,6 +128,8 @@ Die Kürzel lassen sich unter dem DSKY abschalten.
 - Kernspeicher-Abschriften und Vorbild für den Emulator:
   [Virtual AGC](https://github.com/virtualagc/virtualagc) von Ronald Burkey und Mitwirkenden
   (`yaAGC`: GPL-2.0-or-later).
+- Startzustand der echten Landung und Vorbild für die Geräteschnittstellen:
+  [NASSP](https://github.com/orbiternassp/NASSP), Project Apollo für Orbiter (GPL-2.0).
 - Zeiten und Funkverkehr: NASA, Apollo 11 Mission Report und Air-to-Ground-Transkript.
 - Schriften: Jost und Courier Prime (SIL Open Font License), siehe `fonts/`.
 - Dieser Simulator: GPL-3.0-or-later, siehe `LICENSE`.

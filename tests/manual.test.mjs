@@ -172,7 +172,7 @@ const matches = (actual, expected, path) => {
 };
 
 for (const craft of ['LM', 'CM']) {
-  for (const procedure of PROCEDURES.filter((x) => x.mode !== 'mission' && x.crafts.includes(craft))) {
+  for (const procedure of PROCEDURES.filter((x) => (x.mode === 'live' || x.mode === 'both') && x.crafts.includes(craft))) {
     test(`${CRAFT_INFO[craft].title} does what the handbook says: ${procedure.title}`, () => {
       const { agc, dsky, seconds, type } = spacecraft(CRAFT_INFO[craft].program);
       const hold = (s) => { agc.setProceed(true); seconds(s); agc.setProceed(false); };
@@ -310,4 +310,12 @@ test('the mission replay accepts the landing as the handbook lists it', () => {
   run(2);
   step('P68');                       // V37E68E
   assert.equal(steps.length, 0);
+});
+
+// The closed-loop landing is flown in tests/landing-sim.test.mjs and, through the page, in the smoke test.
+test('the handbook describes the real landing for Eagle only, in its own mode', () => {
+  const real = PROCEDURES.find((x) => x.id === 'real-landing');
+  assert.equal(real.mode, 'landing');
+  assert.deepEqual(real.crafts, ['LM']);
+  assert.deepEqual(real.steps.filter((s) => s.keys).map((s) => s.keys), ['P', 'E', 'P', 'V57E', 'V37E68E', 'P']);
 });

@@ -9,6 +9,7 @@ import { createDsky } from './dsky/dsky-view.js';
 import { keyNames } from './agc/keys.js';
 import { Lab, PROGRAMS, EXERCISES } from './lab.js';
 import { initManual } from './manual.js';
+import { LandingUi } from './landing-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const de = (n, digits = 0) => n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -20,14 +21,18 @@ const PROGRAM_NAMES = {
   CM: { '00': 'Leerlauf', '02': 'Ausrichten vor dem Start', 11: 'Aufstieg überwachen', 40: 'Haupttriebwerk', 47: 'Schub überwachen',
     61: 'Eintritt vorbereiten', 63: 'Eintritt beginnt', 64: 'Eintritt, Flug im oberen Luftraum', 67: 'Eintritt, Endanflug' },
   LM: { '00': 'Leerlauf', 12: 'Aufstieg vom Mond', 20: 'Rendezvous', 40: 'Abstiegstriebwerk', 63: 'Bremsphase', 64: 'Anflug',
-    66: 'Sinkrate von Hand', 68: 'Landung bestätigt' },
+    65: 'Automatische Landung', 66: 'Sinkrate von Hand', 68: 'Landung bestätigt' },
 };
 const JUMP_TARGETS = { prelaunch: -90, descent: T.PDI - 320 };
+const LANDING_PHASE = {
+  title: 'Echte Landung',
+  summary: 'Die Originalsoftware fliegt den Landeanflug selbst. Du bist die Crew: Du beantwortest ihre Anzeigen, bedienst die Schalter und kannst am Ende von Hand landen.',
+};
 
 // ---- state -----------------------------------------------------------------
 const mission = new Mission(-90);
 const lab = new Lab();
-let source = 'mission';            // or 'live'
+let source = 'mission';            // 'mission', 'live' (the bare flight software) or 'landing' (it flies the descent)
 let liveCraft = 'LM';
 let reference = {};                // verb and noun lists from the program listings, per craft
 let drawScene = null;
@@ -36,12 +41,16 @@ let stepProgress = { id: null, index: 0 };
 let shownEvent = null;
 let selectedLabel = null;
 
-const craft = () => (source === 'live' ? liveCraft : phaseAt(mission.t).craft);
+const craft = () => (source === 'live' ? liveCraft : source === 'landing' ? 'LM' : phaseAt(mission.t).craft);
 
 // ---- DSKY --------------------------------------------------------------------
 const dsky = createDsky($('dsky'), { onKey: pressKey });
 
 function pressKey(name, down) {
+  if (source === 'landing') {
+    landing.pressKey(name, down);
+    return;
+  }
   if (source === 'live') {
     lab.key(liveCraft, name, down);
     return;
@@ -90,6 +99,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat && !e.key.startsWith('Arrow')) return;
   // Links, form fields and the like keep their own keys.
   if (e.target instanceof Element && e.target.closest('a[href], input, select, textarea, [contenteditable]')) return;
+  if (source === 'landing' && landing.key(e, true)) return;
   const flying = mission.descent?.state.manual && !mission.descent.state.outcome && source === 'mission';
   if (flying && e.key.startsWith('Arrow')) {
     e.preventDefault();
@@ -110,6 +120,7 @@ window.addEventListener('keydown', (e) => {
   pressKey(name, true);
 });
 window.addEventListener('keyup', (e) => {
+  if (source === 'landing' && landing.key(e, false)) return;
   const name = keyFor(e);
   if (name) pressKey(name, false);
 });
@@ -186,23 +197,27 @@ async function setSource(next, wantedCraft = phaseAt(mission.t).craft) {
   wantedSource = next;
   loadError = '';
   stopTyping();
-  if (next === 'live') {
+  if (next === 'live' || next === 'landing') {
     try {
-      await lab.computer(wantedCraft);
+      if (next === 'live') await lab.computer(wantedCraft);
+      else if (!landing.sim) await landing.start();
     } catch (error) {
       console.error(error);
       loadError = 'Die Flugsoftware konnte nicht geladen werden. Prüfe die Verbindung und versuche es noch einmal.';
       wantedSource = 'mission';
     }
     // Only the latest wish counts if the user clicked on while the program was loading.
-    if (wantedSource !== 'live') next = wantedSource;
-    else liveCraft = wantedCraft;
+    if (wantedSource !== next) next = wantedSource;
+    else if (next === 'live') liveCraft = wantedCraft;
   }
   if (source === 'live') lab.key(liveCraft, 'PRO', false);
   source = next;
   $('src-mission').setAttribute('aria-pressed', String(source === 'mission'));
   $('src-live').setAttribute('aria-pressed', String(source === 'live'));
-  for (const control of [$('pause'), $('skip'), ...$('rates').children]) control.disabled = source === 'live';
+  $('src-landing').setAttribute('aria-pressed', String(source === 'landing'));
+  for (const control of [$('pause'), $('skip'), ...$('rates').children]) control.disabled = source !== 'mission';
+  $('landing-cue').hidden = $('cockpit').hidden = source !== 'landing';
+  lastPhase = null;
   selectedLabel = null;
   lastSlow = 0;
   plainSignature = stepSignature = '';
@@ -215,6 +230,13 @@ function stopTyping() {
 }
 $('src-mission').addEventListener('click', () => setSource('mission'));
 $('src-live').addEventListener('click', () => setSource('live'));
+$('src-landing').addEventListener('click', () => setSource('landing'));
+const landing = new LandingUi({
+  card: $('landing-cue'),
+  cockpit: $('cockpit'),
+  typeKeys: (shorthand) => typeKeys(shorthand),
+  onLeave: () => setSource('mission'),
+});
 
 // ---- cue cards -------------------------------------------------------------------
 mission.onEvent = showEvent;
@@ -314,7 +336,7 @@ const shorthandOf = (name) => ({ VERB: 'V', NOUN: 'N', ENTR: 'E', RSET: 'R', CLR
 let lastSlow = 0;
 function renderLab(rebuild = false) {
   const card = $('lab');
-  $('event').hidden = source === 'live';
+  $('event').hidden = source !== 'mission';
   if (source !== 'live') {
     card.hidden = true;
     return;
@@ -393,7 +415,7 @@ function renderPlain(snapshot) {
   const ref = reference[who];
   const rows = [];
   const prog = snapshot.prog.trim();
-  if (prog.length === 2 && source === 'mission' && PROGRAM_NAMES[who][prog]) {
+  if (prog.length === 2 && source !== 'live' && PROGRAM_NAMES[who][prog]) {
     rows.push(`<div class="plain__row"><b>Prog ${prog}</b><em>${escapeHtml(PROGRAM_NAMES[who][prog])}</em></div>`);
   }
   if (ref) {
@@ -452,7 +474,8 @@ function readouts() {
 }
 
 function renderReadouts() {
-  $('readouts').innerHTML = readouts().map(([label, value, warn]) => `<div${warn ? ' class="is-warning"' : ''}><dt>${label}</dt><dd>${value}</dd></div>`).join('');
+  const rows = source === 'landing' && landing.sim ? landing.readouts() : readouts();
+  $('readouts').innerHTML = rows.map(([label, value, warn]) => `<div${warn ? ' class="is-warning"' : ''}><dt>${label}</dt><dd>${value}</dd></div>`).join('');
 }
 
 // ---- the visualisation window ----------------------------------------------------------
@@ -470,6 +493,13 @@ new ResizeObserver(() => {
 
 function paintScene() {
   if (!size.width) return;
+  if (source === 'landing' && landing.sim && drawScene) {
+    // The same descent scene as in the replay, drawn from the simulated vehicle's true state.
+    const view = landing.view();
+    const t = T.PDI + Math.min(Math.max(view.t, 0), T.TOUCHDOWN - T.PDI);
+    drawScene(ctx, size, { scene: 'descent', t, state: stateAt(t), descent: view, reducedMotion: reducedMotion.matches });
+    return;
+  }
   const state = mission.state;
   if (drawScene) {
     drawScene(ctx, size, { scene: state.phase.scene, t: mission.t, state, descent: mission.descent?.state ?? null, reducedMotion: reducedMotion.matches });
@@ -492,7 +522,10 @@ function frame(now) {
   requestAnimationFrame(frame);   // first, so that an error below cannot stop the clock for good
 
   let snapshot;
-  if (source === 'live' && lab.computers[liveCraft]) {
+  if (source === 'landing' && landing.sim) {
+    snapshot = landing.frame(dt);
+    mission.dsky.tick(mission.dsky.now + dt);
+  } else if (source === 'live' && lab.computers[liveCraft]) {
     lab.run(liveCraft, dt);
     snapshot = lab.computers[liveCraft].dsky.snapshot();
     mission.dsky.tick(mission.dsky.now + dt);
@@ -506,17 +539,22 @@ function frame(now) {
 
   if (now - lastSlow > 180) {
     lastSlow = now;
-    const phase = phaseAt(mission.t);
-    $('get').textContent = formatGet(mission.t);
-    $('utc').textContent = `${dateFormat.format(utcAt(mission.t))} UTC`;
+    const inLanding = source === 'landing' && landing.sim;
+    const clockTime = inLanding ? landing.sim.missionTime : mission.t;
+    const phase = inLanding ? LANDING_PHASE : phaseAt(mission.t);
+    $('get').textContent = formatGet(clockTime);
+    $('utc').textContent = `${dateFormat.format(utcAt(clockTime))} UTC`;
     if (phase !== lastPhase) {
       lastPhase = phase;
       $('phase-title').textContent = phase.title;
       $('phase-summary').textContent = phase.summary;
       canvas.setAttribute('aria-label', `${phase.title}. ${phase.summary}`);
     }
+    if (inLanding) landing.render();
     dsky.setCraft(craft());
-    $('craft').textContent = source === 'live'
+    $('craft').textContent = source === 'landing'
+      ? 'Luminary 099 fliegt Eagle selbst: Trägheitsplattform, Landeradar, Triebwerk und Steuerdüsen sind simuliert und an den emulierten Bordcomputer angeschlossen.'
+      : source === 'live'
       ? `${PROGRAMS[liveCraft].title}, die Flugsoftware von ${PROGRAMS[liveCraft].craft}, läuft im emulierten Bordcomputer. Die Missionsuhr steht solange.`
       : loadError || `DSKY von ${PROGRAMS[craft()].craft}. Die Anzeige folgt dem Missionsablauf.`;
     const flyingNow = Boolean(mission.descent && !mission.descent.state.outcome);
@@ -551,8 +589,9 @@ initManual({
   craft,
   source: () => source,
   reference: (who) => reference[who],
-  snapshot: () => (source === 'live' && lab.computers[liveCraft] ? lab.computers[liveCraft].dsky.snapshot() : mission.dsky.snapshot()),
+  snapshot: () => (source === 'landing' && landing.sim ? landing.sim.dsky.snapshot()
+    : source === 'live' && lab.computers[liveCraft] ? lab.computers[liveCraft].dsky.snapshot() : mission.dsky.snapshot()),
 });
 
 // For the end-to-end test and for the curious at the console.
-window.apollo = { mission, lab, get source() { return source; }, setSource };
+window.apollo = { mission, lab, landing, get source() { return source; }, setSource };

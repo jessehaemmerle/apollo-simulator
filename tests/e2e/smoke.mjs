@@ -124,8 +124,47 @@ try {
   assert.equal(await line.inputValue(), '');
   console.log('ok  command line types on the flight software');
 
+  // 3c. The real landing: the original software flies Eagle against simulated hardware. The test
+  // follows the page's own cue card; the simulation is stepped directly to save wall time.
+  await page.getByRole('button', { name: 'Echte Landung' }).click();
+  await page.locator('#landing-cue h3').filter({ hasText: 'Lageregelung auf AUTO' }).waitFor({ timeout: 15000 });
+  await page.locator('#cockpit').getByRole('button', { name: 'AUTO', exact: true }).waitFor();
+  const flight = await page.evaluate(async () => {
+    const ui = window.apollo.landing, sim = ui.sim;
+    const names = { V: 'VERB', N: 'NOUN', E: 'ENTR', R: 'RSET', K: 'KEY REL', P: 'PRO' };
+    const seen = [];
+    for (let i = 0; i < 6000; i++) {
+      const cue = ui.cue();
+      if (seen.at(-1) !== cue.title) seen.push(cue.title);
+      if (cue.end) break;
+      if (cue.keys && cue.needsCrew) {
+        for (const k of cue.keys) {
+          ui.pressKey(names[k] ?? k, true);
+          sim.step(0.15);
+          ui.pressKey(names[k] ?? k, false);
+          sim.step(0.1);
+        }
+      } else if (cue.action && (cue.needsCrew || cue.action[0] === 'arm')) {
+        ui.render();
+        document.querySelector(`[data-act="${cue.action[0]}"]`).click();
+      }
+      sim.step(0.5);
+      if (i % 200 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    const t = sim.telemetry();
+    return { seen, touchdown: t.touchdown, restarts: t.restarts, prog: sim.dsky.snapshot().prog, fuel: t.fuelPct };
+  });
+  for (const title of ['In Brennlage drehen', 'Triebwerk freigeben', 'Landeradar freigeben', 'Anflug: Wer landet?', 'Der Rechner landet', 'Tranquility Base']) {
+    assert.ok(flight.seen.includes(title), `cue "${title}" never came up; saw ${flight.seen.join(' > ')}`);
+  }
+  assert.ok(flight.touchdown && Math.abs(flight.touchdown.verticalSpeed) < 3 && flight.touchdown.horizontalSpeed < 1.5, JSON.stringify(flight.touchdown));
+  assert.equal(flight.restarts, 0);
+  assert.equal(flight.prog, '68');
+  await page.locator('#landing-cue h3').filter({ hasText: /Adler ist gelandet|beschädigt/ }).waitFor({ timeout: 10000 });
+  console.log(`ok  the original software lands Eagle when the cue card is followed (${flight.fuel.toFixed(1)} % propellant left)`);
+
   // 4. The landing: jump to the decision, let Armstrong fly, arrive on the surface.
-  await page.getByRole('button', { name: 'Missionsablauf' }).click();
+  await page.getByRole('button', { name: 'Missionsablauf', exact: true }).click();
   // 4a. In the mission replay the DSKY knows only the flight plan: the command line says so.
   await line.fill('V98E');
   await line.press('Enter');

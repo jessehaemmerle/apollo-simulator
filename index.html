@@ -43,6 +43,8 @@
         <p class="window__hold" id="hold" role="status" hidden>Die Uhr hält an. Der nächste Schritt liegt bei dir.</p>
       </div>
       <dl class="readouts" id="readouts"></dl>
+      <article class="card card--step window__cue" id="landing-cue" aria-live="polite" hidden></article>
+      <div class="cockpit" id="cockpit" hidden></div>
       <div class="flight" id="flight" hidden>
         <p class="flight__hint" id="flight-hint"></p>
         <div class="flight__pad" role="group" aria-label="Handsteuerung">
@@ -65,6 +67,7 @@
         <div class="switch" role="group" aria-label="Wer steuert das DSKY?">
           <button type="button" id="src-mission" aria-pressed="true">Missionsablauf</button>
           <button type="button" id="src-live" aria-pressed="false">Originalsoftware</button>
+          <button type="button" id="src-landing" aria-pressed="false">Echte Landung</button>
         </div>
         <p class="console__craft" id="craft"></p>
       </div>
