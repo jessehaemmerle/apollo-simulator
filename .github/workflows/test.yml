@@ -21,6 +21,7 @@ jobs:
           node tools/build-ropes.mjs
           node tools/build-symbols.mjs
           node tools/build-reference.mjs
+          node tools/build-padload.mjs
           git diff --exit-code -- roms
       - name: Unit-Tests
         run: npm test

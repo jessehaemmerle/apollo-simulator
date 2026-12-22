@@ -44,6 +44,20 @@ const CH77_TC_TRAP = 0o4, CH77_RUPT_LOCK = 0o10, CH77_NIGHT_WATCHMAN = 0o20;
 const WARNING_FILTER_INCREMENT = 15000, WARNING_FILTER_DECREMENT = 15;
 const WARNING_FILTER_MAX = 140000, WARNING_FILTER_THRESHOLD = 20000;
 const DSKY_FLASH_TICKS = 81920, DSKY_FLASH_PERIOD = 4;
+const RNRAD = 0o46, ALTM = 0o60;
+// Hand controller counters (ERASABLE_ASSIGNMENTS: Q-RHCCTR EQUALS 42, P-RHCCTR EQUALS 43, R-RHCCTR EQUALS 44).
+const Q_RHCCTR = 0o42, P_RHCCTR = 0o43, R_RHCCTR = 0o44;
+
+/** Output counters: a count the program loads, sent out as a pulse train (addresses in erasable). */
+export const OUT_COUNTER = Object.freeze({ GYROCTR: 0o47, CDUXCMD: 0o50, CDUYCMD: 0o51, CDUZCMD: 0o52, THRUST: 0o55 });
+// [counter, channel 14 bit that enables its pulse train] (INPUT_OUTPUT_CHANNEL_BIT_DESCRIPTIONS, channel 14).
+const OUT_DRIVES = [
+  [OUT_COUNTER.GYROCTR, 0o1000], [OUT_COUNTER.CDUXCMD, 0o40000], [OUT_COUNTER.CDUYCMD, 0o20000],
+  [OUT_COUNTER.CDUZCMD, 0o10000], [OUT_COUNTER.THRUST, 0o10],
+];
+const CH14_OUT_DRIVES = OUT_DRIVES.reduce((mask, [, bit]) => mask | bit, 0);
+const CH14_ALTM = 0o4, CH14_ALTM_RATE = 0o2;
+const CH13_RHC_ENABLE = 0o200, CH13_RHC_START = 0o400;
 
 // Extra machine cycles per instruction, indexed by the top five opcode bits.
 const BASIC_TIMING = [0, 0, 0, 0, 1, 0, 0, 0, 2, 1, 1, 1, 1, 1, 1, 1,
@@ -101,6 +115,24 @@ export class AGC {
     this.rope = rope;
     /** Called for every channel the computer writes: (channel, value). */
     this.onChannel = null;
+    /**
+     * Called for every pulse an output counter sends to the spacecraft: (register, +1 | -1).
+     * While it is set, GYROCTR, CDUXCMD..CDUZCMD and THRUST count down at 3200 pulses a second
+     * whenever their channel 14 bit enables them, as the hardware's DINC sequence did.
+     */
+    this.onCounterOut = null;
+    /** Called when the altitude meter word is shifted out: (word, isRate). */
+    this.onAltitudeMeter = null;
+    /**
+     * Called when a radar read cycle ends, with channel 13 bits 3-1 (the radar selection).
+     * The word it returns is strobed into RNRAD before RADARUPT; undefined leaves RNRAD alone.
+     */
+    this.onRadarRead = null;
+    /**
+     * Called when the program starts a hand controller read (channel 13 bits 8 and 9).
+     * Returns the counts for [P-RHCCTR, Q-RHCCTR, R-RHCCTR] as signed integers, or undefined.
+     */
+    this.onRhcRead = null;
     this.mem = new Uint16Array(ERASABLE_WORDS + 40 * BANK_SIZE);
     this.channels = new Uint16Array(0o1000);
     this.interruptRequests = new Uint8Array(11);
@@ -159,6 +191,62 @@ export class AGC {
     /** Why the last hardware restart happened, for display. */
     this.lastAlarm = '';
     this.pendingCounterPulses = [];
+  }
+
+  /**
+   * Resume from a saved state of the yaAGC engine, such as the `agc` object of a pad load built by
+   * tools/build-padload.mjs. Everything the state does not mention is as after reset().
+   * Channels 10, 11 and 163 are replayed to onChannel so that an attached DSKY shows the saved display.
+   * @param {object} state erasable (2048 words), channels (keyed by octal number), channel10 (the
+   *   sixteen relay rows), interruptRequests, flags, nextZ, scalerCounter, cycleCounter,
+   *   outputChannel7, indexValue, radarGateCounter, lampWord, warningFilter
+   */
+  restore(state) {
+    this.reset();
+    this.mem.set(state.erasable.slice(0, ERASABLE_WORDS));
+    for (const [channel, value] of Object.entries(state.channels)) this.channels[parseInt(channel, 8)] = value;
+    const f = state.flags ?? {};
+    this.extraCode = Boolean(f.extraCode);
+    this.allowInterrupt = f.allowInterrupt ?? true;
+    this.inIsr = Boolean(f.inIsr);
+    this.substituteInstruction = Boolean(f.substituteInstruction);
+    this.pendFlag = Boolean(f.pendFlag);
+    this.pendDelay = f.pendDelay ?? 0;
+    this.extraDelay = f.extraDelay ?? 0;
+    this.nightWatchman = Boolean(f.nightWatchman);
+    this.nightWatchmanTripped = Boolean(f.nightWatchmanTripped);
+    this.ruptLock = Boolean(f.ruptLock);
+    this.noRupt = Boolean(f.noRupt);
+    this.tcTrap = Boolean(f.tcTrap);
+    this.noTC = Boolean(f.noTC);
+    this.standby = Boolean(f.standby);
+    this.sbyPressed = Boolean(f.sbyPressed);
+    this.sbyStillPressed = Boolean(f.sbyStillPressed);
+    this.generatedWarning = Boolean(f.generatedWarning);
+    this.tookBZF = Boolean(f.tookBZF);
+    this.tookBZMF = Boolean(f.tookBZMF);
+    this.trap31A = Boolean(f.trap31A);
+    this.trap31B = Boolean(f.trap31B);
+    this.trap32 = Boolean(f.trap32);
+    this.nextZ = state.nextZ ?? 0;
+    this.scalerCounter = state.scalerCounter ?? 0;
+    // Cycle 0 is the power-on cycle that lights RESTART; a resumed computer is past it.
+    this.cycleCounter = Math.max(1, state.cycleCounter ?? 1);
+    this.outputChannel7 = state.outputChannel7 ?? 0;
+    this.indexValue = state.indexValue ?? 0;
+    this.radarGateCounter = state.radarGateCounter ?? 0;
+    this.warningFilter = state.warningFilter ?? 0;
+    this.lampWord = state.lampWord ?? 0;
+    (state.interruptRequests ?? []).forEach((requested, i) => {
+      if (i >= 1 && i < this.interruptRequests.length) this.interruptRequests[i] = requested ? 1 : 0;
+    });
+    // The telemetry system asks for the next downlink word fifty times a second. The saved state
+    // was taken between two such requests, so the next one is due within 20 ms.
+    this.downruptTimeValid = true;
+    this.downruptTime = this.cycleCounter + Math.floor(MCT_PER_SECOND / 50);
+    for (const row of state.channel10 ?? []) if (row) this.emit(0o10, row);
+    this.emit(0o11, this.channels[0o11]);
+    this.emit(0o163, this.lampWord);
   }
 
   get A() { return this.mem[REG.A]; }
@@ -309,6 +397,7 @@ export class AGC {
     }
     this.writeInput(channel, value);
     if (channel === 0o10) this.channels[0o10] = value & 0o77777;
+    if (channel === 0o13 && this.onRhcRead && (value & CH13_RHC_ENABLE) && (value & CH13_RHC_START)) this.readHandController();
     this.emit(channel, value & 0o77777);
     if (channel === 0o34) this.downlink |= 1;
     else if (channel === 0o35) this.downlink |= 2;
@@ -366,6 +455,32 @@ export class AGC {
     else if (address10 === REG.TIME5) this.interruptRequests[RUPT.T5] = 1;
     else if (address10 === REG.TIME3) this.interruptRequests[RUPT.T3] = 1;
     else if (address10 === REG.TIME4) this.interruptRequests[RUPT.T4] = 1;
+  }
+
+  // ---- output counters and strobed inputs -------------------------------
+
+  /**
+   * One 3200 Hz step of the output pulse trains. An enabled counter moves one count towards zero
+   * and sends one pulse (DINC); at zero it drops its own enable bit in channel 14 (ZOUT).
+   */
+  driveOutputCounters() {
+    const ch = this.channels;
+    for (const [reg, bit] of OUT_DRIVES) {
+      if (!(ch[0o14] & bit)) continue;
+      const count = this.mem[reg];
+      if (this.dinc(reg)) ch[0o14] &= ~bit;
+      else {
+        this.extraDelay++;
+        this.onCounterOut(reg, count & 0o40000 ? -1 : 1);
+      }
+    }
+  }
+
+  /** The hand controller's three axes are counted into their registers in one burst. */
+  readHandController() {
+    const counts = this.onRhcRead();
+    if (!counts) return;
+    [P_RHCCTR, Q_RHCCTR, R_RHCCTR].forEach((reg, i) => { this.mem[reg] = cpu2agc(Math.trunc(counts[i])); });
   }
 
   // ---- hardware-driven DSKY lamps ---------------------------------------
@@ -530,7 +645,17 @@ export class AGC {
       if (this.radarGateCounter === 9 && (s & 0o37) === 0o36) {
         this.radarGateCounter = 0;
         ch[0o13] &= ~0o10;
+        if (this.onRadarRead) {
+          const word = this.onRadarRead(ch[0o13] & 0o7);
+          if (word !== undefined) this.mem[RNRAD] = word & 0o77777;
+        }
         this.interruptRequests[RUPT.RADAR] = 1;
+      }
+      if (this.onCounterOut && (ch[0o14] & CH14_OUT_DRIVES)) this.driveOutputCounters();
+      if (this.onAltitudeMeter && (ch[0o14] & CH14_ALTM)) {
+        this.onAltitudeMeter(this.mem[ALTM], Boolean(ch[0o14] & CH14_ALTM_RATE));
+        this.mem[ALTM] = 0;
+        ch[0o14] &= ~CH14_ALTM;
       }
     }
 
